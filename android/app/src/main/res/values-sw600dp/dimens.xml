@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="page_pad_h">32dp</dimen>
+    <dimen name="page_pad_top">28dp</dimen>
+    <dimen name="hero_top">28dp</dimen>
+    <dimen name="hero_logo">76dp</dimen>
+    <dimen name="hero_title">36sp</dimen>
+    <dimen name="hero_sub">15sp</dimen>
+    <dimen name="card_pad">26dp</dimen>
+    <dimen name="card_radius">30dp</dimen>
+    <dimen name="field_pad_h">16dp</dimen>
+    <dimen name="field_pad_v">15dp</dimen>
+    <dimen name="chip_pad_h">18dp</dimen>
+    <dimen name="chip_pad_v">11dp</dimen>
+    <dimen name="stage_radius">22dp</dimen>
+    <dimen name="remote_pad">14dp</dimen>
+</resources>

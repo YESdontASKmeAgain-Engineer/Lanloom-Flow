@@ -1,0 +1,12 @@
+{
+  "style": {
+    "accent": "#245FC4", "radius": 26, "glassAlpha": 76, "blur": 2,
+    "labelSp": 14, "phoneDp": 48, "tabletDp": 54, "gapDp": 10,
+    "idleSeconds": 4, "idleAlpha": 42, "smartTolerance": 8, "qualityDefault": 80
+  },
+  "tools": {"order": ["left", "right", "file"], "showStats": true, "menuIcon": "☰", "closeIcon": "✕", "backIcon": "←"},
+  "labels": {
+    "zh": {"btnLeft": "左键", "btnRight": "右键", "file": "文件", "settings": "设置", "hintTouch": "拖动切屏或菜单可移动，拖到边缘收起"},
+    "en": {"btnLeft": "Left", "btnRight": "Right", "file": "File", "settings": "Settings", "hintTouch": "Drag Switch or Menu to move. Drag to an edge to tuck away."}
+  }
+}

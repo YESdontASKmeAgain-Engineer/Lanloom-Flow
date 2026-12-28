@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#f4f5f9"><title>Lanloom · Flow</title><link rel="icon" href="/lanloom.ico"><style>
+:root{color-scheme:light;--bg:#f3f4f8;--surface:rgba(255,255,255,.75);--solid:#fff;--ink:#191b22;--muted:#838696;--line:rgba(23,28,46,.075);--brand:#4e67dc;--brand-soft:#edf0ff;--mint:#daf3eb;--shadow:0 12px 44px rgba(29,34,64,.075);--radius:22px;--spring:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,rgba(114,140,248,.14),transparent 37%),radial-gradient(ellipse at 96% 45%,rgba(85,206,185,.11),transparent 32%),var(--bg);color:var(--ink);font-family:Inter,"Segoe UI","Noto Sans SC",system-ui,-apple-system,sans-serif;min-height:100svh}button,input,select{font:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}.shell{max-width:1000px;margin:0 auto;padding:env(safe-area-inset-top,0) 24px env(safe-area-inset-bottom,0)}.glass{background:var(--surface);border:1px solid rgba(255,255,255,.85);box-shadow:var(--shadow);backdrop-filter:blur(24px) saturate(1.45);-webkit-backdrop-filter:blur(24px) saturate(1.45)}.bar{height:72px;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:11px}.logo{width:35px;height:35px;border-radius:13px;background:linear-gradient(145deg,#6882fc,#485dcb);display:grid;place-items:center;color:#fff;font-weight:800;font-size:17px;box-shadow:0 6px 17px rgba(78,103,220,.27)}.wordmark{font-size:15px;font-weight:760;letter-spacing:-.5px}.wordmark small{display:block;font-size:9px;font-weight:600;letter-spacing:1.8px;color:var(--muted);margin-top:1px}.bar-right{display:flex;align-items:center;gap:10px}.language{height:37px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}.themebtn,.iconbtn{height:40px;min-width:40px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);transition:transform .17s var(--spring),background .2s}.themebtn:hover,.iconbtn:hover{background:var(--brand-soft);transform:translateY(-1px)}.intro{padding:20px 0 22px;display:flex;justify-content:space-between;align-items:flex-end;gap:14px}.eyebrow{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--brand)}h1{font-size:clamp(28px,6vw,41px);line-height:1.13;letter-spacing:-1.7px;margin:8px 0 7px;font-weight:740}.subtitle{font-size:13px;color:var(--muted)}.status{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}.dot{width:8px;height:8px;border-radius:99px;background:#adb2bf}.dot.on{background:#37ae83;box-shadow:0 0 0 4px rgba(55,174,131,.11)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 284px;gap:17px;align-items:start}.stage{overflow:hidden;border-radius:var(--radius)}.view{position:relative;aspect-ratio:16/9;background:radial-gradient(ellipse at 50% 35%,#1d2235,#10121b 71%);overflow:hidden;display:grid;place-items:center;touch-action:none;user-select:none}.view img{display:none;width:100%;height:100%;object-fit:contain;cursor:crosshair}.view.live img{display:block}.empty{max-width:280px;text-align:center;padding:28px;color:#aab0c3}.empty .orbit{font-size:34px;color:#a3b3ff;margin-bottom:13px}.empty strong{display:block;font-size:14px;color:#f4f5fb;font-weight:650}.empty p{font-size:11px;line-height:1.7;color:#9ba1b4}.live .empty{display:none}.stage-foot{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;gap:9px}.stage-meta{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;flex-wrap:wrap}.live-chip{display:inline-flex;align-items:center;gap:6px;background:#e5f6ef;color:#278260;padding:5px 9px;border-radius:20px;font-weight:670}.stage-actions{display:flex;gap:7px}.iconbtn{min-width:36px;height:34px;border-radius:11px}.tip{padding:0 15px 12px;color:var(--muted);font-size:10px}.side{display:grid;gap:12px}.card{padding:16px;border-radius:19px}.cardtitle{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.cardtitle strong{font-size:13px;font-weight:700}.tiny{font-size:10px;color:var(--muted)}.field{width:100%;height:44px;border:1px solid var(--line);background:rgba(120,125,145,.06);color:var(--ink);padding:0 13px;border-radius:12px;outline:0;transition:border-color .2s,box-shadow .2s}.field:focus{border-color:rgba(78,103,220,.58);box-shadow:0 0 0 3px rgba(78,103,220,.12)}.pinrow{display:grid;grid-template-columns:1fr 86px;gap:8px}.primary{border:0;border-radius:12px;background:var(--brand);color:#fff;font-size:12px;font-weight:670;height:44px;padding:0 14px;box-shadow:0 6px 16px rgba(78,103,220,.21);transition:transform .16s var(--spring),filter .2s}.primary:hover{filter:brightness(1.07);transform:translateY(-1px)}.primary:active,.iconbtn:active,.themebtn:active{transform:scale(.97)}button:focus-visible{outline:3px solid rgba(78,103,220,.42);outline-offset:3px}.hint{margin:9px 1px 0;color:var(--muted);font-size:10px;line-height:1.55}.label{display:block;font-size:10px;color:var(--muted);margin:13px 0 7px}.choices{display:flex;gap:7px}.choice{flex:1;min-height:39px;border:1px solid var(--line);border-radius:11px;background:rgba(120,125,145,.045);color:var(--muted);font-size:11px;transition:all .2s}.choice:hover{background:var(--brand-soft);color:var(--brand)}.choice.selected{background:var(--brand-soft);border-color:rgba(78,103,220,.25);color:var(--brand);font-weight:700}.sliderrow{display:flex;align-items:center;gap:10px}.sliderrow input{flex:1;accent-color:var(--brand)}.sliderval{min-width:46px;text-align:right;color:var(--brand);font-size:11px;font-weight:700}.toolgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tool{height:42px;border:1px solid var(--line);border-radius:12px;background:rgba(120,125,145,.045);color:var(--ink);font-size:11px;transition:all .2s}.tool:hover{background:var(--brand-soft);color:var(--brand)}.kbd{display:flex;flex-wrap:wrap;gap:5px}.keycap{font:10px "Segoe UI",sans-serif;min-width:23px;padding:3px 6px;text-align:center;color:var(--muted);border:1px solid var(--line);border-radius:6px;background:var(--surface)}.files{width:100%;height:40px;border:1px dashed rgba(78,103,220,.35);background:rgba(78,103,220,.045);border-radius:12px;color:var(--brand);font-size:11px}.files:hover{background:var(--brand-soft)}.file-input{display:none}.message{min-height:15px;margin-top:6px;font-size:10px;color:var(--muted)}.message.error{color:#bd5050}.message.ok{color:#278260}.mobile-tools{display:none}.footnote{padding:17px 0 24px;text-align:center;font-size:10px;color:var(--muted)}
+body.dark{color-scheme:dark;--bg:#101218;--surface:rgba(31,34,45,.78);--solid:#1d202a;--ink:#eff0f6;--muted:#989bad;--line:rgba(224,228,255,.095);--brand:#93a4ff;--brand-soft:rgba(128,149,255,.15);--shadow:0 14px 42px rgba(0,0,0,.21);background:radial-gradient(ellipse at 12% 0%,rgba(92,113,210,.12),transparent 38%),radial-gradient(ellipse at 96% 45%,rgba(62,159,139,.09),transparent 32%),var(--bg)}body.dark .glass{border-color:rgba(241,244,255,.09)}body.dark .logo{background:linear-gradient(145deg,#7989ed,#525fae)}body.dark .view{background:radial-gradient(ellipse at 50% 35%,#24293b,#101116 71%)}body.dark .live-chip{background:#203a35;color:#84dfc0}
+@media(max-width:740px){.shell{padding-left:15px;padding-right:15px}.layout{grid-template-columns:1fr}.bar{height:60px}.intro{padding:14px 1px 17px}h1{font-size:31px}.side{grid-template-columns:1fr 1fr}.side .card:first-child{grid-column:1/-1}.view{aspect-ratio:16/10}.mobile-tools{display:flex}.stage-foot{padding:10px 11px}.card{padding:14px}.footnote{padding-bottom:14px}}@media(max-width:390px){.side{grid-template-columns:1fr}.side .card:first-child{grid-column:auto}.view{aspect-ratio:4/3}.status{font-size:10px}.intro{align-items:center}.tip{display:none}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}@media(hover:none){.choice:hover,.primary:hover,.iconbtn:hover{transform:none}}
+</style><style id="app-ui">
+/* Desktop app shell and host dashboard; the tablet page keeps its single-column layout. */
+.app-tabs,.host-view{display:none}
+body.desktop-app .app-tabs{display:flex;gap:4px;width:max-content;max-width:100%;padding:5px;margin:2px 0 18px;border-radius:16px}
+.app-tab{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:680;padding:9px 19px;border-radius:12px;cursor:pointer;transition:background .2s,color .2s,box-shadow .25s var(--spring),transform .16s var(--spring)}
+.app-tab:hover{color:var(--ink);background:var(--brand-soft)}
+.app-tab:active{transform:scale(.97)}
+.app-tab.active{background:var(--solid);color:var(--brand);box-shadow:0 3px 12px rgba(24,31,59,.09)}
+body.desktop-app .shell{max-width:1240px;padding-left:26px;padding-right:26px}
+body.desktop-app #hostView{display:block;animation:appViewIn .34s var(--spring)}
+body.desktop-app[data-view="host"] .controller-view{display:none}
+body.desktop-app[data-view="remote"] #hostView{display:none}
+body.desktop-app .controller-view .intro{display:none}
+body.desktop-app .footnote{padding-bottom:16px}
+body.desktop-app .view{accent-color:var(--brand)}
+body.desktop-app::-webkit-scrollbar{width:9px;height:9px}
+body.desktop-app::-webkit-scrollbar-thumb{background:rgba(135,141,163,.32);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+@keyframes appViewIn{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes hostOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes hostGlow{0%,100%{transform:scale(.95);opacity:.62}50%{transform:scale(1.06);opacity:.95}}
+body.dark .app-tab.active{background:rgba(255,255,255,.085);box-shadow:none}
+.host-view{width:100%}
+.host-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:25px 28px;border-radius:26px;margin-bottom:15px;background:linear-gradient(135deg,var(--surface),rgba(255,255,255,.48))}
+body.dark .host-hero{background:linear-gradient(135deg,rgba(38,42,60,.84),rgba(25,28,39,.66))}
+.host-hero:before,.host-hero:after{content:"";position:absolute;border-radius:999px;pointer-events:none}
+.host-hero:before{width:370px;height:370px;right:-95px;top:-195px;background:radial-gradient(circle,rgba(111,133,255,.30),transparent 67%);filter:blur(5px)}
+.host-hero:after{width:230px;height:230px;right:230px;bottom:-190px;background:radial-gradient(circle,rgba(90,210,190,.22),transparent 68%);filter:blur(4px)}
+.host-hero-copy{position:relative;z-index:1;max-width:670px}
+.host-hero h2{margin:8px 0 7px;font-size:clamp(28px,3.4vw,41px);line-height:1.16;letter-spacing:-1.5px;font-weight:750}
+.host-hero p{margin:0;color:var(--muted);font-size:13px;line-height:1.62}
+.host-state-line{display:inline-flex;align-items:center;gap:8px;margin-top:15px;padding:7px 12px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-size:11px;font-weight:660}
+.host-state-line .dot{background:#adb2bf}
+.host-state-line .dot.on{background:#37ae83;box-shadow:0 0 0 4px rgba(55,174,131,.15)}
+.host-orbit{position:relative;z-index:1;width:112px;height:112px;flex:none;display:grid;place-items:center;margin-right:10px}
+.host-orbit b{position:relative;z-index:1;display:grid;place-items:center;width:48px;height:48px;border-radius:17px;background:linear-gradient(145deg,#7088fb,#495fce);color:#fff;font-size:20px;font-weight:800;box-shadow:0 12px 27px rgba(70,92,198,.32);animation:hostGlow 5s ease-in-out infinite}
+.host-orbit span{position:absolute;inset:7px;border-radius:50%;border:1px dashed rgba(99,119,226,.36);animation:hostOrbit 14s linear infinite}
+.host-orbit span:nth-child(2){inset:-5px;border-style:solid;border-color:rgba(85,198,177,.25);animation-duration:22s;animation-direction:reverse}
+.host-orbit span:nth-child(3){inset:21px;border-color:rgba(99,119,226,.47);animation-duration:9s}
+body.dark .host-orbit span{border-color:rgba(165,180,255,.35)}
+.host-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:15px;margin-bottom:15px}
+.host-card{padding:18px 20px;border-radius:22px;min-width:0}
+.host-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:11px}
+.host-card h3{margin:0;font-size:14px;font-weight:730;letter-spacing:-.2px}
+.host-field-label{display:block;margin:12px 0 6px;font-size:10px;color:var(--muted);font-weight:620}
+.host-card-head+.host-field-label{margin-top:0}
+.copy-field{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 9px 8px 13px;border:1px solid var(--line);border-radius:14px;background:rgba(120,125,145,.05);min-width:0}
+.copy-field code{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink);font:650 17px/1.25 "Cascadia Code","Segoe UI",monospace;user-select:text}
+.copy-field.pin-field{padding:9px 14px}
+.copy-field.pin-field code{font-size:27px;letter-spacing:.15em;white-space:nowrap}
+.mini-btn{height:31px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--solid);color:var(--ink);font-size:10px;font-weight:660;cursor:pointer;white-space:nowrap;transition:background .18s,color .18s,border-color .18s,transform .15s var(--spring)}
+.mini-btn:hover{background:var(--brand-soft);color:var(--brand);border-color:rgba(78,103,220,.24)}
+.mini-btn:active{transform:scale(.96)}
+.mini-btn:disabled{opacity:.42;cursor:default;pointer-events:none}
+body.dark .mini-btn{background:rgba(255,255,255,.055)}
+body.dark .mini-btn:hover{background:var(--brand-soft)}
+.pin-row{display:flex;gap:8px;align-items:center}
+.pin-row .copy-field{flex:1}
+.pin-tools{display:flex;gap:6px;flex:none}
+.pref-row{width:100%;display:flex;align-items:center;gap:11px;padding:10px 11px;margin-top:8px;border:1px solid var(--line);border-radius:15px;background:rgba(120,125,145,.035);color:var(--ink);text-align:left;cursor:pointer;transition:background .2s,border-color .2s,transform .16s var(--spring)}
+.pref-row:hover{background:var(--brand-soft);border-color:rgba(78,103,220,.2)}
+.pref-row:active{transform:scale(.992)}
+.pref-row:disabled{opacity:.55;cursor:default}
+.pref-icon{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--brand-soft);color:var(--brand);font-size:15px}
+.pref-copy{display:block;flex:1;min-width:0}
+.pref-copy strong{display:block;font-size:12px;font-weight:670;line-height:1.35}
+.pref-copy small{display:block;margin-top:2px;color:var(--muted);font-size:10px;line-height:1.42}
+.switch{position:relative;flex:none;width:38px;height:23px;border-radius:99px;background:rgba(130,136,156,.3);transition:background .22s}
+.switch span{position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(23,28,46,.24);transition:transform .25s var(--spring)}
+.pref-row[aria-pressed="true"] .switch{background:var(--brand)}
+.pref-row[aria-pressed="true"] .switch span{transform:translateX(15px)}
+.host-buttons{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.host-action{flex:1;min-width:126px;min-height:38px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font-size:11px;font-weight:660;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;transition:background .2s,color .2s,border-color .2s,transform .15s var(--spring)}
+.host-action:hover{background:var(--brand-soft);color:var(--brand)}
+.host-action:active{transform:scale(.975)}
+.host-action.danger:hover{background:rgba(201,77,77,.1);color:#c14f4f;border-color:rgba(201,77,77,.2)}
+.host-action:disabled{opacity:.42;cursor:default;pointer-events:none}
+.count-badge{padding:3px 7px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-size:10px;line-height:1;font-weight:740}
+.host-toast{min-height:15px;margin:8px 2px 0;color:var(--muted);font-size:10px;line-height:1.45}
+.host-toast.ok{color:#278260}
+.host-toast.error{color:#bd5050}
+.host-warn{margin:10px 0 0;padding:9px 11px;border-radius:12px;border:1px solid rgba(205,128,32,.4);background:rgba(244,174,72,.14);color:#8f5710;font-size:10.5px;line-height:1.55}
+body.dark .host-warn{color:#f3c680;background:rgba(244,174,72,.13);border-color:rgba(244,174,72,.34)}
+.host-qr{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;border-radius:22px;margin-bottom:15px}
+.host-qr-copy{flex:1;min-width:0}
+.host-qr h3{margin:0 0 6px;font-size:14px;font-weight:730;letter-spacing:-.2px}
+.qr-addr{display:flex;align-items:baseline;gap:8px;margin-top:10px;font-size:13px}
+.qr-addr span{color:var(--muted);font-size:11px}
+.qr-addr strong{font-size:20px;letter-spacing:.2px}
+.qr-url{display:block;margin-top:10px;padding:9px 11px;border-radius:10px;background:rgba(122,134,160,.13);font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;font-size:11px;color:var(--muted);overflow-wrap:anywhere;user-select:all}
+.qr-ver{margin-top:8px;font-size:11px}
+.qr-box{flex:none;width:158px;height:158px;padding:7px;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(30,40,80,.16)}
+.qr-box svg{display:block;width:100%;height:100%}
+.host-qr.off .qr-box{display:none}
+.host-qr.off .qr-addr strong{color:var(--muted);font-size:14px}
+@media(max-width:900px){.host-qr{flex-direction:column;align-items:flex-start}.qr-box{width:142px;height:142px}}
+.host-steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:16px 20px;border-radius:22px;margin-bottom:12px}
+.host-step{display:flex;align-items:flex-start;gap:9px;flex:1;min-width:170px;padding-right:8px}
+.step-num{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:9px;background:var(--brand-soft);color:var(--brand);font-size:10px;font-weight:760}
+.host-step strong{display:block;font-size:11px;font-weight:690}
+.host-step p{margin:3px 0 0;color:var(--muted);font-size:10px;line-height:1.48}
+.host-switch{flex:none;width:auto;height:38px;padding:0 16px}
+body.dark .copy-field{background:rgba(255,255,255,.035)}
+@media(max-width:900px){.host-grid{grid-template-columns:1fr}.host-orbit{display:none}.host-hero{padding:22px}}
+@media(prefers-reduced-motion:reduce){.host-orbit span,.host-orbit b{animation:none}.host-view{animation:none}}
+/* Desktop reading scale. Keep the remote framebuffer independent of interface zoom. */
+body.desktop-app{font:16px/1.55 "Segoe UI Variable Text","Microsoft YaHei UI","Microsoft YaHei",sans-serif;--muted:#535f75}
+body.desktop-app.dark{--muted:#bfcbdf}
+body.desktop-app .logo,body.desktop-app .host-orbit b{background:transparent url('/lanloom.ico') center/contain no-repeat;color:transparent;border-radius:0;box-shadow:none;animation:none}
+body.desktop-app .logo{width:44px;height:44px}
+body.desktop-app .host-orbit b{width:60px;height:60px}
+body.desktop-app .wordmark{font-size:21px}
+body.desktop-app :is(.wordmark small,.eyebrow,.tiny,.step-num,.count-badge){font-size:13px;letter-spacing:.03em}
+body.desktop-app :is(.app-tab,.language,.pref-copy strong,.host-step strong,.primary,.field,.cardtitle strong,.choice,.tool,.files){font-size:16px;line-height:1.45}
+body.desktop-app :is(.hint,.pref-copy small,.label,.host-toast,.host-warn,.host-step p,.message,.tip,.stage-meta,.footnote,.sliderval,.qr-addr span,.qr-ver,.keycap,.live-chip){font-size:14px;line-height:1.58}
+body.desktop-app :is(.host-hero p,.host-state-line,.host-field-label,.mini-btn,.host-action,.qr-url,.empty p){font-size:15px;line-height:1.52}
+body.desktop-app :is(.host-card h3,.host-qr h3,.empty strong){font-size:19px;line-height:1.36}
+body.desktop-app .host-field-label{margin-top:16px}
+body.desktop-app .mini-btn{height:auto;min-height:39px;padding:6px 12px}
+body.desktop-app :is(.host-action,.primary,.language,.themebtn){min-height:42px;height:auto}
+body.desktop-app .pref-row{padding:12px;gap:12px}
+body.desktop-app .pref-copy small{margin-top:4px}
+body.desktop-app .copy-field code{font-size:clamp(16px,1.6vw,20px)}
+body.desktop-app .pin-field code{font:700 clamp(26px,2.6vw,34px)/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+body.desktop-app .pin-row,body.desktop-app .pin-tools,body.desktop-app .host-card-head,body.desktop-app .qr-addr{flex-wrap:wrap}
+.pin-editor{padding:14px;margin-top:12px;background:var(--brand-soft);border-radius:14px}
+.pin-editor[hidden],.pin-editor [hidden]{display:none!important}
+.pin-editor label{display:block;font-weight:650;margin-bottom:8px}
+body.desktop-app #newPin{flex:1 1 155px;min-width:0;width:100%;height:46px;letter-spacing:.18em;font:650 22px/1.2 'Segoe UI',sans-serif;color:var(--ink);background:var(--solid)}
+body.desktop-app #savePin{background:#4259c4;color:white;border-color:transparent}
+body.desktop-app .pin-editor .hint{margin-bottom:0;color:var(--ink)}
+body.desktop-app .pin-editor .error{color:#af3030}
+body.desktop-app.dark .pin-editor .error{color:#ffb9ae}
+body.desktop-app .device-identity{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:12px;color:var(--muted);font-size:14px}
+.device-identity strong{font-size:16px;color:var(--ink);overflow-wrap:anywhere}
+#deviceTag{font:600 15px/1.5 'Cascadia Mono',Consolas,monospace;color:var(--brand)}
+body.desktop-app .pin-tools{gap:8px}
+body.desktop-app .pin-tools #editPin{background:var(--brand-soft);color:var(--brand)}
+body.desktop-app .host-qr-copy{overflow-wrap:anywhere}
+body.desktop-app .pin-field{flex:1 1 195px}
+body.desktop-app .host-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+body.desktop-app .host-hero{padding:20px 24px}
+body.desktop-app .host-qr{padding:16px 20px}
+body.desktop-app .host-step{min-width:195px}
+body.desktop-app .host-action{flex:1 1 auto;padding:8px 12px}
+body.desktop-app :is(button,select,input):focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+body.desktop-app .host-hero h2{letter-spacing:-.02em}
+body.desktop-app .host-view{min-width:0}
+body.desktop-app[data-view='host'] #hostView{display:flex;flex-direction:column}
+body.desktop-app .host-grid{order:1}
+body.desktop-app .host-qr{order:2}
+body.desktop-app .host-steps{order:3}
+@media(max-width:980px){body.desktop-app .host-grid{grid-template-columns:1fr}body.desktop-app .host-qr{flex-direction:row;align-items:center}body.desktop-app .shell{padding-inline:18px}}
+@media(max-width:600px){body.desktop-app .host-qr{flex-direction:column;align-items:flex-start}body.desktop-app .host-card{padding:16px}body.desktop-app .pin-tools{width:100%}body.desktop-app .pin-tools button{flex:1}body.desktop-app .bar{flex-wrap:wrap;height:auto;gap:8px}}
+</style></head><body><script>(function(){function report(kind,data){try{if(location.pathname.indexOf('/desktop/')!==0)return;fetch('/client-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kind,path:location.pathname.slice(0,24),detail:String(data).slice(0,700)})})}catch(e){}}window.addEventListener('error',function(e){report('error',(e.message||'')+' @'+String(e.lineno||0)+':'+String(e.colno||0)+' '+(e.error&&e.error.stack?String(e.error.stack).slice(0,500):''))});window.addEventListener('unhandledrejection',function(e){report('rejection',e.reason&&(e.reason.stack||e.reason.message)||e.reason)});})();</script><div class="shell"><header class="bar"><div class="brand"><div class="logo">L</div><div class="wordmark">Lanloom <small>FLOW · LOCAL DESKTOP</small></div></div><div class="bar-right"><select class="language" id="language" aria-label="Language"><option value="zh">中文</option><option value="en">English</option></select><button class="themebtn" id="theme" aria-label="Switch appearance" title="Switch appearance">☾</button></div></header>
+<main><nav class="app-tabs glass" id="appTabs" role="tablist" aria-label="Application sections" hidden><button class="app-tab active" id="tabHost" type="button" data-view="host" role="tab" aria-selected="true" aria-controls="hostView">主机</button><button class="app-tab" id="tabRemote" type="button" data-view="remote" role="tab" aria-selected="false" aria-controls="controllerView">远程桌面</button></nav>
+<section class="host-view" id="hostView" aria-labelledby="hostHeading">
+<div class="host-hero glass"><div class="host-hero-copy"><div class="eyebrow" data-d="hostEyebrow">LOCAL HOST · 本机主机</div><h2 id="hostHeading" data-d="hostHeading">这台电脑，随时待命。</h2><p data-d="hostLead">保持 Lanloom Flow 开着，平板或手机连接同一个 Wi-Fi 即可开始远程控制。</p><div class="host-state-line"><span class="dot" id="hostDot"></span><span id="hostStateText" role="status">正在同步主机状态…</span></div></div><div class="host-orbit" aria-hidden="true"><span></span><span></span><span></span><b>L</b></div></div>
+<section class="host-qr glass" id="hostQrCard"><div class="host-qr-copy"><h3 data-d="qrTitle">手机 / 平板安装</h3><p class="hint" data-d="qrHint"></p><div class="qr-addr"><span data-d="qrAddressLabel">电脑地址</span><strong id="hostQrIp">—</strong></div><code class="qr-url" id="hostQrUrl">—</code><p class="hint qr-ver" id="hostQrVersion"></p></div><div class="qr-box" id="hostQrBox"></div></section>
+<div class="host-grid">
+<section class="host-card glass"><div class="host-card-head"><h3 data-d="hostConnectTitle">连接信息</h3><span class="tiny" id="hostVersion"></span></div>
+<div class="host-field-label" data-d="hostAddressLabel">电脑地址</div><div class="copy-field"><code id="hostAddress">—</code><button class="mini-btn" id="copyAddress" type="button" data-d="copy">复制</button></div><p class="hint" data-d="hostAddressHint"></p><p class="host-warn" id="hostAddressWarning" role="alert" hidden></p>
+<div class="host-field-label" data-d="hostPinLabel">六位配对码</div>
+<div class="pin-row"><div class="copy-field pin-field"><code id="hostPin">— — —</code></div><div class="pin-tools"><button class="mini-btn" id="copyPin" type="button" data-d="copyShort">复制</button><button class="mini-btn" id="editPin" type="button" aria-controls="pinEditor" aria-expanded="false" data-d="editPin">自定义</button><button class="mini-btn" id="rotatePin" type="button" data-d="rotate">随机更换</button></div></div>
+<form id="pinEditor" class="pin-editor" hidden autocomplete="off" novalidate>
+<label for="newPin" data-d="newPinLabel">设置新配对码</label>
+<div class="pin-row"><input id="newPin" class="field" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" aria-describedby="pinNote pinFeedback" placeholder="000 000"><button id="savePin" class="mini-btn" type="submit" data-d="savePin">保存</button><button id="cancelPin" class="mini-btn" type="button" data-d="cancelPin">取消</button></div>
+<p id="pinNote" class="hint" data-d="pinNote"></p><p id="pinFeedback" class="host-toast error" role="alert" hidden></p>
+</form>
+<p class="hint" data-d="hostPinHint"></p>
+<div class="device-identity"><span data-d="myDevice">本机</span><strong id="deviceName"></strong><span id="deviceTag"></span></div>
+</section>
+<section class="host-card glass"><div class="host-card-head"><h3 data-d="hostControlTitle">主机设置</h3><span class="tiny" data-d="hostLive">LOCAL · LIVE</span></div>
+<button class="pref-row" id="hostSleep" type="button" aria-pressed="false"><span class="pref-icon" aria-hidden="true">☾</span><span class="pref-copy"><strong data-d="sleepTitle"></strong><small data-d="sleepHint"></small></span><span class="switch" aria-hidden="true"><span></span></span></button>
+<button class="pref-row" id="hostAuto" type="button" aria-pressed="false"><span class="pref-icon" aria-hidden="true">↻</span><span class="pref-copy"><strong data-d="autostartTitle"></strong><small data-d="autostartHint"></small></span><span class="switch" aria-hidden="true"><span></span></span></button>
+<button class="pref-row" id="hostDiscovery" type="button" aria-pressed="false"><span class="pref-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0"/><circle cx="12" cy="20" r="1"/></svg></span><span class="pref-copy"><strong data-d="discoverTitle"></strong><small data-d="discoverHint"></small></span><span class="switch" aria-hidden="true"><span></span></span></button>
+<button class="pref-row" id="hostMac" type="button" aria-pressed="false"><span class="pref-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h10M7 14h3m4 0h3"/></svg></span><span class="pref-copy"><strong data-d="macTitle"></strong><small data-d="macHint"></small></span><span class="switch" aria-hidden="true"><span></span></span></button>
+<div class="host-buttons"><button class="host-action" id="hostDisconnect" type="button" disabled><span data-d="disconnectAll"></span><span class="count-badge" id="hostClients">0</span></button><button class="host-action danger" id="hostQuit" type="button" data-d="quitApp"></button></div>
+<p class="host-toast" id="hostToast" role="status" aria-live="polite"></p>
+</section></div>
+<section class="host-steps glass"><div class="host-step"><span class="step-num">01</span><div><strong data-d="step1"></strong><p data-d="step1Hint"></p></div></div><div class="host-step"><span class="step-num">02</span><div><strong data-d="step2"></strong><p data-d="step2Hint"></p></div></div><div class="host-step"><span class="step-num">03</span><div><strong data-d="step3"></strong><p data-d="step3Hint"></p></div></div><button class="primary host-switch" id="goRemote" type="button" data-d="openRemote"></button></section>
+</section>
+<div class="controller-view" id="controllerView"><section class="intro"><div><div class="eyebrow" data-i="eyebrow">YOUR DESK, WITH YOU</div><h1 data-i="title">轻轻一点，<br class="break">桌面就在眼前。</h1><div class="subtitle" data-i="subtitle">同一 Wi-Fi · 配对后加密 · 无需云端中转</div></div><div class="status"><span id="dot" class="dot"></span><span id="state">等待连接</span><select id="screen-picker" class="language" aria-label="选择显示器" style="display:none" hidden></select></div></section>
+<div class="layout"><section class="stage glass"><div class="view" id="view" tabindex="0" role="application" aria-label="Remote desktop. Click or touch the screen area to operate the connected Windows computer."><div class="empty"><div class="orbit">◉</div><strong data-i="hero">把电脑，装进掌心。</strong><p data-i="heroSub">输入 Windows 端显示的六位配对码，安全连接你的电脑。</p></div><img id="screen" draggable="false" alt="Remote Windows desktop"></div><div class="stage-foot"><div class="stage-meta"><span id="live" class="live-chip"><span class="dot" id="live-dot"></span><span id="liveText">未连接</span></span><span id="stats">—</span></div><div class="stage-actions mobile-tools"><button class="iconbtn" id="keyboardToggle" title="键盘" aria-label="显示键盘">⌨</button><button class="iconbtn" id="fullscreen" title="全屏" aria-label="全屏">⛶</button></div><div class="stage-actions" id="desktopActions"><button class="iconbtn" id="fullscreen2" title="Full screen" aria-label="Full screen">⛶</button></div></div><div class="tip" data-i="tip">触屏点按 · 长按拖动 · 滚轮双指滑动 · 已连接物理键盘可直接输入</div></section>
+<aside class="side"><section class="card glass"><div class="cardtitle"><strong data-i="connect">连接电脑</strong><span class="tiny">01 / PAIR</span></div><div class="pinrow"><input class="field" id="url" placeholder="电脑局域网地址，例如 http://192.168.1.8:8765" value=""><button class="primary" id="connect" data-i="connectBtn">连接</button></div><label class="label" data-i="pinLabel">Windows 电脑上的六位配对码</label><input class="field" id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="· · · · · ·"><div class="hint" data-i="pairHint">电脑打开 Lanloom Flow，把屏幕上的局域网地址和六位配对码填入。仅接受局域网连接。</div><div id="msg" class="message" role="status"></div></section>
+<section class="card glass"><div class="cardtitle"><strong data-i="quality">画面偏好</strong><span class="tiny">02 / VIDEO</span></div><label class="label" data-i="resLabel">分辨率上限</label><div class="choices" id="res"><button class="choice" data-v="1080">1080p</button><button class="choice selected" data-v="1440">2K</button><button class="choice" data-v="2160">4K</button></div><label class="label"><span data-i="fpsLabel">帧率上限</span></label><div class="choices" id="fps"><button class="choice" data-v="60">60</button><button class="choice selected" data-v="90">90</button><button class="choice" data-v="120">120</button></div><label class="label" data-i="qLabel">图像质量</label><div class="sliderrow"><input type="range" id="quality" min="40" max="90" value="80"><span class="sliderval" id="qualityVal">72%</span></div><div class="hint" data-i="qualityHint">实际流畅度取决于电脑、Wi-Fi 和平板硬件。</div></section>
+<section class="card glass"><div class="cardtitle"><strong data-i="tools">操作与传输</strong><span class="tiny">03 / TOOLS</span></div><div class="toolgrid"><button class="tool" id="reload" data-i="refresh">↻ &nbsp;刷新画面</button><button class="tool" id="clip" data-i="clip">⌗ &nbsp;鼠标捕获</button></div><label class="label" data-i="keyboardLabel">快捷键</label><div class="kbd"><kbd class="keycap">Ctrl</kbd><kbd class="keycap">Alt</kbd><kbd class="keycap">⌘</kbd><kbd class="keycap">Esc</kbd><span class="tiny" data-i="keyboardHint">直接使用已连接的平板键盘</span></div><label class="label" data-i="filesLabel">发送文件到电脑</label><input class="file-input" id="file" type="file" aria-label="选择要发送到 Windows 的文件"><button class="files" id="pick" data-i="pick">＋　选择文件发送到电脑</button><div id="fileMsg" class="message" role="status"></div><div class="hint" data-i="filesHint">文件保存在电脑的 下载 / Lanloom 文件夹内。</div></section></aside></div>
+<footer class="footnote" data-i="footer">局域网直连 · 配对保护 · 连接可见 · 断开即停止发送</footer></div></main></div>
+<script>
+(()=>{'use strict';const $=id=>document.getElementById(id);const dict={zh:{eyebrow:'YOUR DESK, WITH YOU',title:'轻轻一点，<br class="break">桌面就在眼前。',subtitle:'同一 Wi-Fi · 六位码配对 · 私人网络直连',screens:'显示器',screen:'屏幕',hero:'把电脑，装进掌心。',heroSub:'输入 Windows 端显示的六位配对码，安全连接你的电脑。',tip:'键盘触摸板可移动指针并点按/拖动 · 双指横向或纵向滚动 · 实体键盘直接输入',connect:'连接电脑',connectBtn:'连接',pinLabel:'Windows 电脑上的六位配对码',pairHint:'电脑打开 Lanloom Flow，把屏幕上的局域网地址和六位配对码填入。仅接受局域网连接。',quality:'画面偏好',resLabel:'分辨率上限',fpsLabel:'帧率上限',qLabel:'图像质量',qualityHint:'实际流畅度取决于电脑、Wi-Fi 和平板硬件。',tools:'操作与传输',refresh:'↻　刷新画面',clip:'⌗　鼠标捕获',keyboardLabel:'快捷键',keyboardHint:'直接使用已连接的平板键盘',filesLabel:'发送文件到电脑',pick:'＋　选择文件发送到电脑',filesHint:'文件安全保存在电脑的 下载 / Lanloom 文件夹内。',footer:'局域网直连 · 配对保护 · 连接可见 · 断开即停止发送',waiting:'等待连接',connected:'已配对连接',offline:'未连接',connecting:'正在连接…',connectedMsg:'连接成功。',frameTimeout:'屏幕取帧超时，已停止此次连接。',badPin:'配对码为 Windows 端显示的 6 位数字。',noServer:'无法连接。请核对地址和电脑是否在同一 Wi-Fi。',closed:'连接已断开。',sent:'已发送到电脑的 Downloads / Lanloom。',uploadError:'文件发送失败。请确认局域网连接正常。',receiving:'正在发送文件…',mouseOn:'鼠标捕获已开启',mouseOff:'鼠标捕获已关闭',fs:'退出全屏',cancel:'已取消连接。'},en:{eyebrow:'YOUR DESK, WITH YOU',title:'Your desktop,<br class="break"> right by your side.',subtitle:'Same Wi-Fi · six-digit pairing · direct private-network link',screens:'Displays',screen:'Screen',hero:'Your PC, in the palm of your hand.',heroSub:'Enter the six-digit pairing code shown on your Windows PC.',tip:'Use the keyboard touchpad to move, click or drag · two-finger horizontal/vertical scroll · physical keyboard supported',connect:'Connect to PC',connectBtn:'Connect',pinLabel:'Six-digit code shown on Windows',pairHint:'Open Lanloom Flow on your PC. Enter the LAN address and six-digit code shown there. LAN connections only.',quality:'Stream preferences',resLabel:'Resolution ceiling',fpsLabel:'Frame rate ceiling',qLabel:'Image quality',qualityHint:'Actual smoothness depends on your PC, Wi-Fi and tablet hardware.',tools:'Controls & transfer',refresh:'↻　Refresh frame',clip:'⌗　Mouse capture',keyboardLabel:'Keyboard',keyboardHint:'Your connected tablet keyboard works directly',filesLabel:'Send files to PC',pick:'＋　Choose a file to send',filesHint:'Files are saved in your PC’s Downloads / Lanloom folder.',footer:'Direct LAN · Pairing protected · Visible session · Disconnect to stop',waiting:'Waiting for connection',connected:'Paired · local link',offline:'Disconnected',connecting:'Connecting…',connectedMsg:'Connected.',frameTimeout:'Screen capture timed out; this session has been stopped.',badPin:'Enter the six-digit code shown on Windows.',noServer:'Could not connect. Check the address and make sure both devices share Wi-Fi.',closed:'Connection closed.',sent:'Sent to your PC’s Downloads / Lanloom folder.',uploadError:'File transfer failed. Check your LAN connection.',receiving:'Sending file…',mouseOn:'Mouse captured',mouseOff:'Mouse capture released',fs:'Exit fullscreen',cancel:'Connection cancelled.'}};
+const pref=k=>{try{return localStorage.getItem(k)}catch{return null}};const persist=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};let lang=pref('ll-language')||'zh',dark=pref('ll-theme')==='dark',ws=null,connected=false,pumping=false,mouseCapture=false,moves=[],lastSent=0,mods=new Set(),fps=90,res=1440,frameCount=0,lastStat=performance.now(),realFps=0,rt=0;function tr(k){return dict[lang][k]||dict.zh[k]||k}function say(id,key){$(id).textContent=tr(key)}function render(){document.documentElement.lang=lang==='zh'?'zh-CN':'en';document.querySelectorAll('[data-i]').forEach(el=>{let k=el.dataset.i;el.innerHTML=tr(k)});$('language').value=lang;document.title=lang==='zh'?'Lanloom · Flow':'Lanloom · Flow';$('state').textContent=connected?tr('connected'):tr('waiting');$('liveText').textContent=connected?'LIVE':tr('offline');$('theme').textContent=dark?'☀':'☾';$('theme').title=lang==='zh'?(dark?'切换到浅色外观':'切换到深色外观'):(dark?'Light appearance':'Dark appearance');$('fullscreen').title=lang==='zh'?'全屏':'Full screen';$('fullscreen2').title=$('fullscreen').title}function state(on){connected=on;$('dot').classList.toggle('on',on);$('live-dot').classList.toggle('on',on);$('view').classList.toggle('live',on);say('state',on?'connected':'waiting');say('liveText',on?'connected':'offline');if(!on)$('stats').textContent='—'}function message(text,kind=''){const e=$('msg');e.textContent=text;e.className='message '+kind}function send(o){if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(o))}function settings(){if(connected)send({t:'settings',fps,resolution:res,quality:+$('quality').value})}function connect(){const base=$('url').value.trim().replace(/\/$/,'');const pin=$('pin').value.trim();if(!base||!/^\d{6}$/.test(pin)){message(tr('badPin'),'error');return}try{let u=new URL(base);if(!/^https?:$/.test(u.protocol))throw 0}catch{message(tr('noServer'),'error');return}if(ws){ws.close();ws=null}message(tr('connecting'));const protocol=location.protocol==='https:'?'wss:':'ws:';try{ws=new WebSocket(base.replace(/^http/,protocol)+'\/ws');ws.binaryType='blob';ws.onopen=()=>ws.send(JSON.stringify({t:'pair',pin}));ws.onmessage=async ev=>{if(typeof ev.data==='string'){let d;try{d=JSON.parse(ev.data)}catch{return}if(d.t==='paired'){state(true);updateScreens(d.screens||[],0);message(tr('connectedMsg'),'ok');settings();send({t:'stream',on:true})}else if(d.t==='error'){message(d.message||tr('noServer'),'error');if(d.code==='RATE_LIMIT'||d.code==='PAIR'||d.code==='PIN'){ws?.close();state(false)}return}else if(d.t==='screen'){updateScreens(d.screens||[],d.selected||0);return}return}if(ev.data instanceof Blob){let old=$('screen').dataset.url;if(old)URL.revokeObjectURL(old);let u=URL.createObjectURL(ev.data);$('screen').dataset.url=u;$('screen').src=u;let now=performance.now();frameCount++;if(now-lastStat>=1000){realFps=Math.round(frameCount*1000/(now-lastStat));frameCount=0;lastStat=now;$('stats').textContent=`${realFps} FPS · ${(ev.data.size/1024).toFixed(0)} KB`;if(rt)rt(now)}}};ws.onerror=()=>message(tr('noServer'),'error');ws.onclose=()=>{state(false);pumping=false;if(!messageIsError())message(tr('closed'))}}catch{message(tr('noServer'),'error')}}function messageIsError(){return $('msg').classList.contains('error')}function requestFrame(){if(!connected||pumping||ws?.readyState!==WebSocket.OPEN)return;pumping=true;send({t:'next'});let timeout=setTimeout(()=>{if(pumping){pumping=false;message(tr('frameTimeout'),'error');ws?.close();state(false)}},5000);rt=()=>{clearTimeout(timeout);pumping=false}}$('screen-picker').onchange=e=>send({t:'screen',index:Number(e.target.value)||0});function updateScreens(screens,selected=0){const picker=$('screen-picker');picker.replaceChildren();screens.forEach((screen,i)=>{const option=document.createElement('option');option.value=String(screen.index??i);option.textContent=`${tr('screen')} ${i+1} · ${screen.width} × ${screen.height}`;picker.appendChild(option)});picker.value=String(selected);picker.type=screens.length>1?'select-one':'hidden';if(screens.length>1){picker.type='select-one';picker.hidden=false;picker.style.display='';picker.style.position='static';picker.style.width='auto';picker.style.height='36px';picker.style.clipPath='none';picker.style.overflow='visible';picker.className='language'}else{picker.type='hidden';picker.hidden=true;picker.style.display='none';picker.style.position='absolute';picker.style.width='1px';picker.style.height='1px';picker.style.clipPath='inset(50%)';picker.style.overflow='hidden'}}$('connect').onclick=connect;$('pin').addEventListener('input',e=>e.target.value=e.target.value.replace(/\D/g,'').slice(0,6));$('url').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});$('pin').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});$('language').onchange=e=>{lang=e.target.value;persist('ll-language',lang);render()};$('theme').onclick=()=>{dark=!dark;document.body.classList.toggle('dark',dark);persist('ll-theme',dark?'dark':'light');render()};document.body.classList.toggle('dark',dark);render();document.querySelectorAll('#res .choice').forEach(b=>b.onclick=()=>{document.querySelectorAll('#res .choice').forEach(c=>c.classList.remove('selected'));b.classList.add('selected');res=+b.dataset.v;settings()});document.querySelectorAll('#fps .choice').forEach(b=>b.onclick=()=>{document.querySelectorAll('#fps .choice').forEach(c=>c.classList.remove('selected'));b.classList.add('selected');fps=+b.dataset.v;settings()});$('quality').oninput=()=>{$('qualityVal').textContent=$('quality').value+'%';settings()};$('reload').onclick=()=>requestFrame();let video=$('view'),pressedPointers=new Map(),wheelX=0,wheelY=0;function xy(e){const im=$('screen'),r=video.getBoundingClientRect();let width=r.width,height=r.height,left=r.left,top=r.top;if(im.naturalWidth>0&&im.naturalHeight>0){const scale=Math.min(r.width/im.naturalWidth,r.height/im.naturalHeight);width=im.naturalWidth*scale;height=im.naturalHeight*scale;left+=Math.max(0,(r.width-width)/2);top+=Math.max(0,(r.height-height)/2)}return{x:Math.max(0,Math.min(1,(e.clientX-left)/Math.max(1,width))),y:Math.max(0,Math.min(1,(e.clientY-top)/Math.max(1,height)))}}function pointerButton(e){return e.button===0?'left':e.button===1?'middle':e.button===2?'right':null}video.onpointerdown=e=>{if(!connected)return;const button=pointerButton(e);if(!button)return;e.preventDefault();video.focus({preventScroll:true});video.setPointerCapture(e.pointerId);pressedPointers.set(e.pointerId,button);send({t:'mouse',...xy(e),kind:'down',button})};video.onpointermove=e=>{if(!connected||(e.pointerType!=='mouse'&&!video.hasPointerCapture(e.pointerId)))return;let now=performance.now();if(now-lastSent<16)return;lastSent=now;send({t:'mouse',...xy(e),kind:'move'})};function releasePointer(e){const button=pressedPointers.get(e.pointerId);if(!button)return;pressedPointers.delete(e.pointerId);if(connected)send({t:'mouse',...xy(e),kind:'up',button})}video.onpointerup=releasePointer;video.onpointercancel=releasePointer;video.onlostpointercapture=releasePointer;video.oncontextmenu=e=>e.preventDefault();video.addEventListener('wheel',e=>{if(!connected)return;e.preventDefault();const scale=e.deltaMode===1?16:e.deltaMode===2?Math.max(100,video.clientHeight||450):1;wheelX+=e.deltaX*scale;wheelY+=e.deltaY*scale;const steps=value=>Math.sign(value)*Math.min(5,Math.floor(Math.abs(value)/70));const dx=steps(wheelX),dy=steps(wheelY);if(dx||dy){wheelX-=dx*70;wheelY-=dy*70;send({t:'mouse',...xy(e),kind:'scroll',dx,dy})}},{passive:false});document.addEventListener('keydown',e=>{if(!connected||e.target.matches('input,select,textarea'))return;if(['Control','Shift','Alt','Meta'].includes(e.key)){mods.add(e.key);return}e.preventDefault();let key=e.key==='Meta'?'Meta':e.key;send({t:'key',key,down:true,mods:[...mods],repeat_text:e.key.length===1?e.key:''})});document.addEventListener('keyup',e=>{if(!connected)return;if(['Control','Shift','Alt','Meta'].includes(e.key)){mods.delete(e.key);send({t:'key',key:e.key,down:false,mods:[]})}else send({t:'key',key:e.key,down:false,mods:[...mods]})});window.addEventListener('blur',()=>{for(const key of mods)send({t:'key',key,down:false,mods:[]});mods.clear()});$('clip').onclick=()=>{mouseCapture=!mouseCapture;if(mouseCapture)video.requestPointerLock?.();else document.exitPointerLock?.();$('clip').classList.toggle('selected',mouseCapture);message(tr(mouseCapture?'mouseOn':'mouseOff'))};document.addEventListener('pointerlockchange',()=>{mouseCapture=document.pointerLockElement===video});function fullscreen(){if(!document.fullscreenElement)video.requestFullscreen?.();else document.exitFullscreen?.()}$('fullscreen').onclick=fullscreen;$('fullscreen2').onclick=fullscreen;$('keyboardToggle').onclick=()=>$('pin').focus();$('pick').onclick=()=>$('file').click();$('file').onchange=async e=>{let f=e.target.files?.[0];if(!f)return;if(f.size>2*1024*1024*1024){$('fileMsg').textContent='单文件上限 2 GB / File limit: 2 GB';e.target.value='';return}if(!connected||!ws){$('fileMsg').textContent=tr('noServer');e.target.value='';return}$('fileMsg').textContent=tr('receiving');try{let base=$('url').value.trim().replace(/\/$/,'');let r=await fetch(base+'/file',{method:'POST',headers:{'X-Lanloom-Pin':$('pin').value.trim(),'X-Filename':encodeURIComponent(f.name)},body:f});if(!r.ok)throw Error(await r.text());$('fileMsg').textContent=tr('sent');$('fileMsg').className='message ok'}catch(err){$('fileMsg').textContent=tr('uploadError');$('fileMsg').className='message error'}finally{e.target.value=''}};window.addEventListener('beforeunload',()=>{connected=false;ws?.close()});})();
+</script>
+<script id="desktop-app-ui">
+(()=>{'use strict';
+const match=location.pathname.match(/^\/desktop\/([^/]+)\/?$/);
+if(!match)return;
+const token=decodeURIComponent(match[1]);
+const apiBase=location.origin;
+const $=id=>document.getElementById(id);
+const copyByLang={zh:{tabHost:'主机',tabRemote:'远程桌面',hostEyebrow:'LOCAL HOST · 本机主机',hostHeading:'这台电脑，随时待命。',hostLead:'保持 Lanloom Flow 开着，平板或手机连接同一个 Wi-Fi 即可开始远程控制。',hostConnectTitle:'连接信息',hostAddressLabel:'电脑地址',copy:'复制',copyShort:'复制',rotate:'换一个',hostAddressHint:'在平板或手机的浏览器打开此地址，并输入下方六位配对码。仅推荐在本人信任的私人 Wi-Fi 中使用。',hostPinLabel:'六位配对码',hostPinHint:'配对码只保存在这台电脑，不经过云端。更换配对码会立即断开当前已连接的设备。',hostControlTitle:'主机设置',hostLive:'LOCAL · LIVE',sleepTitle:'连接期间保持电脑不休眠',sleepHint:'仅阻止 Windows 系统进入睡眠，不会主动点亮或唤醒已经熄灭的屏幕。',autostartTitle:'Windows 登录后自动启动',autostartHint:'随当前 Windows 用户登录启动，不需要安装后台服务。',disconnectAll:'断开已连设备',quitApp:'退出程序',openRemote:'打开内置远程桌面',step1:'同一 Wi-Fi',step1Hint:'让平板或手机与这台电脑连接同一个私人网络。',step2:'输入地址和配对码',step2Hint:'在控制端打开上方地址，再输入六位配对码。',step3:'开始远程操作',step3Hint:'可使用触屏、实体键盘、触摸板或鼠标。',stateStarting:'正在同步主机状态…',stateClients:'{n} 台设备已连接',stateNoClients:'等待设备连接',stateNoLan:'未发现局域网地址 · 请检查 Wi-Fi',stateError:'无法读取主机状态',stateClientUnknown:'正在读取主机状态…',copyOk:'地址已复制',copyPinOk:'配对码已复制',copyEmpty:'没有可复制的内容',copyFail:'复制失败，请手动选择文本',saved:'设置已保存',rotateConfirm:'更换配对码会立即断开所有已连接的设备，继续吗？',rotateOk:'新配对码已生效',disconnectConfirm:'要断开全部已连接的设备吗？',disconnectOk:'已断开全部设备',quitConfirm:'确定退出 Lanloom Flow 吗？退出后会关闭远控服务。',quitting:'正在退出…',actionError:'操作失败，请稍后重试',warnConflict:'检测到{kind}「{adapter}」和 Wi-Fi 在同一网段（{subnet}），系统会把发往平板的回包交给它，导致连不上。请关闭手机 USB 网络共享或拔掉数据线，警告会自动消失。',warnKindTether:'USB 网络共享',warnKindVirtual:'虚拟网卡',warnKindLan:'其他网卡',qrTitle:'手机 / 平板安装',qrHint:'与电脑连在同一路由器，扫描二维码下载安装或连接更新。',qrAddressLabel:'电脑地址',qrVersionLabel:'控制端版本'},en:{tabHost:'Host',tabRemote:'Remote desktop',hostEyebrow:'LOCAL HOST · THIS PC',hostHeading:'Your PC, ready when you are.',hostLead:'Keep Lanloom Flow open. A tablet or phone on the same Wi-Fi can connect and control this computer.',hostConnectTitle:'Connection details',hostAddressLabel:'Computer address',copy:'Copy',copyShort:'Copy',rotate:'New code',hostAddressHint:'Open this address in a browser on your tablet or phone, then enter the six-digit pairing code below. Use trusted private Wi-Fi only.',hostPinLabel:'One-time pairing code',hostPinHint:'This code stays on this PC; it is not sent to a cloud service. A new code immediately disconnects active devices.',hostControlTitle:'Host settings',hostLive:'LOCAL · LIVE',sleepTitle:'Prevent system sleep during a session',sleepHint:'Prevents Windows system sleep only; it does not wake or turn on a display that is already off.',autostartTitle:'Launch after Windows sign-in',autostartHint:'Starts for the current Windows user; no Windows service is installed.',disconnectAll:'Disconnect devices',quitApp:'Quit app',openRemote:'Open built-in remote desktop',step1:'Same Wi-Fi',step1Hint:'Keep your tablet or phone on the same private network as this PC.',step2:'Enter address and code',step2Hint:'Open the address above on the controller, then enter the six-digit code.',step3:'Start remote control',step3Hint:'Use touch, a physical keyboard, touchpad or mouse.',stateStarting:'Syncing host status…',stateClients:'{n} connected device(s)',stateNoClients:'Waiting for a device',stateNoLan:'No LAN address · check Wi-Fi',stateError:'Could not read host status',stateClientUnknown:'Reading host status…',copyOk:'Address copied',copyPinOk:'Pairing code copied',copyEmpty:'Nothing to copy',copyFail:'Copy failed; select the text manually',saved:'Settings saved',rotateConfirm:'Changing the code immediately disconnects every connected device. Continue?',rotateOk:'New pairing code is active',disconnectConfirm:'Disconnect every connected device?',disconnectOk:'All devices disconnected',quitConfirm:'Quit Lanloom Flow? The remote desktop server will stop.',quitting:'Quitting…',actionError:'Action failed. Please try again.',warnConflict:'{kind} "{adapter}" shares the same subnet as your Wi-Fi ({subnet}); Windows may send replies to it, so tablets cannot connect. Turn off USB tethering or unplug the cable and this notice clears itself.',warnKindTether:'USB tethering',warnKindVirtual:'Virtual adapter',warnKindLan:'Other adapter',qrTitle:'Install on phone / tablet',qrHint:'On the same router as this PC, scan the QR code to download the app or connect.',qrAddressLabel:'Computer address',qrVersionLabel:'Controller version'}};
+Object.assign(copyByLang.zh,{
+ hostPinLabel:'六位配对码',hostPinHint:'配对码在更换前一直有效。请只在可信的私人网络使用。',hostAddressHint:'平板点“查找电脑”即可选中本机，也可以手动填入此地址。',
+ editPin:'自定义',rotate:'随机更换',newPinLabel:'新配对码 · 6 位数字',savePin:'保存',cancelPin:'取消',pinNote:'更换后，所有已连接的设备会断开，需用新码重新配对。',pinInvalid:'请输入六位数字，可用 0 开头。',pinSame:'与当前配对码相同，无需更换。',myDevice:'本机',
+ discoverTitle:'局域网发现',discoverHint:'向同一局域网公布电脑名和设备编号，不发送配对码。',macTitle:'在发现列表显示 MAC 地址',macHint:'开启后，同一局域网可见当前网卡的完整 MAC 地址。',macConfirm:'同一局域网内的其他设备也可以收到本机网卡的 MAC 地址。只在可信网络开启，继续吗？',
+ step2:'选择电脑',step2Hint:'点“查找电脑”，核对设备编号，再输入配对码。'
+});
+Object.assign(copyByLang.en,{
+ hostPinLabel:'Six-digit pairing code',hostPinHint:'Valid until changed. Use only on a trusted private network.',hostAddressHint:'Choose this PC in Find PCs, or enter this address manually.',
+ editPin:'Customize',rotate:'Randomize',newPinLabel:'New code · 6 digits',savePin:'Save',cancelPin:'Cancel',pinNote:'Changing the code disconnects all devices. Pair again with the new code.',pinInvalid:'Enter six digits. Leading zeros are allowed.',pinSame:'This code is already in use.',myDevice:'This PC',
+ discoverTitle:'LAN discovery',discoverHint:'Advertise the PC name and device ID on your LAN, never the pairing code.',macTitle:'Show MAC address',macHint:'Share the active adapter’s full MAC address on your LAN.',macConfirm:'Other devices on the same network can also receive your MAC address. Enable only on a trusted LAN. Continue?',
+ step2:'Choose a PC',step2Hint:'Tap Find PCs, verify the device ID and enter your pairing code.'
+});
+const lang=()=>{const select=$('language');return select&&select.value==='en'?'en':'zh'};
+const tr=key=>{const table=copyByLang[lang()]||copyByLang.zh;return table[key]!==undefined?table[key]:(copyByLang.zh[key]||key)};
+const body=document.body;
+let hostState=null,lastHostPin=null,busy=false,readySent=false;
+const hostHeaders=()=>({'X-Lanloom-Host-Token':token});
+const actionIds=['hostSleep','hostAuto','rotatePin','hostDisconnect','hostQuit','editPin','savePin','hostDiscovery','hostMac'];
+function toast(text,kind=''){const el=$('hostToast');el.textContent=text;el.className='host-toast'+(kind?' '+kind:'')}
+function renderCopy(){document.querySelectorAll('[data-d]').forEach(el=>{el.textContent=tr(el.dataset.d)});renderHost()}
+function setBusy(on){busy=on;actionIds.forEach(id=>{const el=$(id);if(on)el.disabled=true});if(!on)renderHost()}
+function renderHost(){
+if(!hostState){$('hostStateText').textContent=tr('stateClientUnknown');$('hostDot').classList.remove('on');return}
+const pin=String(hostState.pin||'');
+const clients=Number(hostState.clients)||0;
+$('hostAddress').textContent=hostState.address||tr('stateNoLan');
+{const conflict=(hostState.address_conflicts||[])[0],warnEl=$('hostAddressWarning');if(warnEl){if(conflict){const kinds={tether:'warnKindTether',virtual:'warnKindVirtual',lan:'warnKindLan'};warnEl.textContent=tr('warnConflict').replace('{kind}',tr(kinds[conflict.kind]||kinds.lan)).replace('{adapter}',conflict.adapter||'').replace('{subnet}',conflict.subnet||'');warnEl.hidden=false}else{warnEl.hidden=true;warnEl.textContent=''}}}
+{const card=$('hostQrCard'),qbox=$('hostQrBox'),qip=$('hostQrIp'),qurl=$('hostQrUrl'),qver=$('hostQrVersion');if(card){const url=hostState.install_url||'',qs=hostState.install_qr||'';card.classList.toggle('off',!url||!qs);if(url&&qs){qip.textContent=String(hostState.address||'').replace(/^[a-z]+:\/\//i,'').replace(/:\d+$/,'');qurl.textContent=url;if(qver)qver.textContent=hostState.apk_version?(tr('qrVersionLabel')+' · v'+hostState.apk_version):'';if(qbox.dataset.url!==url){qbox.dataset.url=url;qbox.innerHTML=qs}}else{qbox.dataset.url='';qbox.innerHTML='';qip.textContent='—';qurl.textContent=tr('stateNoLan');if(qver)qver.textContent=''}}}
+$('copyAddress').disabled=!hostState.address;
+if(!busy)$('copyAddress').disabled=!hostState.address;
+$('hostPin').textContent=pin.replace(/(\d{3})(\d{3})/,'$1 $2');
+$('hostClients').textContent=String(clients);
+if(!busy)$('hostDisconnect').disabled=!clients;
+if(!busy){for(const id of actionIds)if(id!=='hostDisconnect')$(id).disabled=false;$('hostMac').disabled=!hostState.discovery}
+$('deviceName').textContent=hostState.device_name||'Lanloom Flow';
+$('deviceTag').textContent=hostState.device_id?'#'+String(hostState.device_id).slice(-6).toUpperCase():'';
+$('hostDiscovery').setAttribute('aria-pressed',String(!!hostState.discovery));
+$('hostMac').setAttribute('aria-pressed',String(!!hostState.discovery&&!!hostState.share_mac));
+$('hostSleep').setAttribute('aria-pressed',String(!!hostState.sleep_guard));
+$('hostAuto').setAttribute('aria-pressed',String(!!hostState.autostart));
+$('hostVersion').textContent='v'+hostState.version+' · :'+hostState.port;
+$('hostDot').classList.toggle('on',!!hostState.ready && !hostState.error);
+$('hostStateText').textContent=hostState.ready&&!hostState.error?(clients?tr('stateClients').replace('{n}',String(clients)):tr('stateNoClients')):tr('stateError');
+const urlEl=$('url'),pinEl=$('pin');
+if(urlEl&&!urlEl.value)urlEl.value=apiBase;
+if(pinEl&&(!pinEl.value||pinEl.value===lastHostPin))pinEl.value=pin;
+lastHostPin=pin||null;
+}
+async function copyValue(value,okKey){
+if(!value){toast(tr('copyEmpty'),'error');return}
+let copied=false;
+try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(value);copied=true}}catch{}
+if(!copied){try{const area=document.createElement('textarea');area.value=value;area.setAttribute('readonly','');area.style.cssText='position:fixed;left:-9999px;opacity:0';document.body.appendChild(area);area.select();copied=document.execCommand('copy');area.remove()}catch{copied=false}}
+toast(tr(copied?okKey:'copyFail'),copied?'ok':'error');
+}
+async function refreshHost(){
+if(busy)return;
+try{
+const response=await fetch(apiBase+'/host/state',{headers:hostHeaders(),cache:'no-store'});
+if(!response.ok)throw Error('HTTP '+response.status);
+hostState=await response.json();renderHost();
+if(!readySent){readySent=true;fetch(apiBase+'/host/ready',{method:'POST',headers:hostHeaders(),cache:'no-store'}).catch(()=>{})}
+}catch(error){$('hostDot').classList.remove('on');$('hostStateText').textContent=tr('stateError')}
+}
+async function hostAction(action,payload={},okKey=''){
+if(busy)return false;
+setBusy(true);
+try{
+const response=await fetch(apiBase+'/host/action',{method:'POST',headers:{...hostHeaders(),'Content-Type':'application/json'},body:JSON.stringify({...payload,action})});
+let data=null;try{data=await response.json()}catch{}
+if(!response.ok)throw Error(data&&data.error?data.error:'HTTP '+response.status);
+hostState=data;renderHost();if(okKey)toast(tr(okKey),'ok');
+return true;
+}catch(error){toast(tr('actionError')+(error&&error.message?' · '+error.message:''),'error');return false}
+finally{setBusy(false)}
+}
+function setView(view){
+const next=view==='remote'?'remote':'host';
+body.dataset.view=next;
+document.querySelectorAll('.app-tab').forEach(tab=>{const active=tab.dataset.view===next;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active))});
+if(next==='host')refreshHost();
+}
+body.classList.add('desktop-app');
+body.dataset.view='host';
+$('appTabs').hidden=false;
+document.querySelectorAll('.app-tab').forEach(tab=>tab.addEventListener('click',()=>setView(tab.dataset.view)));
+$('goRemote').addEventListener('click',()=>setView('remote'));
+$('copyAddress').addEventListener('click',()=>copyValue(hostState&&hostState.address,'copyOk'));
+$('copyPin').addEventListener('click',()=>copyValue(hostState&&hostState.pin,'copyPinOk'));
+$('hostSleep').addEventListener('click',()=>{if(!hostState||busy)return;hostAction('set_sleep_guard',{value:!hostState.sleep_guard},'saved')});
+$('hostAuto').addEventListener('click',()=>{if(!hostState||busy)return;hostAction('set_autostart',{value:!hostState.autostart},'saved')});
+function togglePinEditor(open){
+  $('pinEditor').hidden=!open;
+  $('editPin').setAttribute('aria-expanded',String(open));
+  $('newPin').value='';$('pinFeedback').hidden=true;
+  if(open)$('newPin').focus();else $('editPin').focus();
+}
+$('editPin').addEventListener('click',()=>{if(!busy&&hostState)togglePinEditor($('editPin').getAttribute('aria-expanded')!=='true')});
+$('cancelPin').addEventListener('click',()=>togglePinEditor(false));
+$('newPin').addEventListener('keydown',e=>{if(e.key==='Escape')togglePinEditor(false)});
+$('newPin').addEventListener('input',()=>{$('pinFeedback').hidden=true});
+$('pinEditor').addEventListener('submit',async e=>{
+  e.preventDefault();if(!hostState||busy)return;
+  const value=$('newPin').value, feedback=$('pinFeedback');
+  if(!/^[0-9]{6}$/.test(value)||value===hostState.pin){
+    feedback.textContent=tr(value===hostState.pin?'pinSame':'pinInvalid');feedback.hidden=false;$('newPin').focus();return;
+  }
+  if(!confirm(tr('rotateConfirm')))return;
+  if(await hostAction('set_pin',{value},'rotateOk'))togglePinEditor(false);
+  else{feedback.textContent=tr('actionError');feedback.hidden=false}
+});
+$('hostDiscovery').addEventListener('click',()=>{if(hostState&&!busy)hostAction('set_discovery',{value:!hostState.discovery},'saved')});
+$('hostMac').addEventListener('click',()=>{
+  if(!hostState||!hostState.discovery||busy)return;
+  if(!hostState.share_mac&&!confirm(tr('macConfirm')))return;
+  hostAction('set_share_mac',{value:!hostState.share_mac},'saved');
+});
+$('rotatePin').addEventListener('click',async()=>{if(busy||!confirm(tr('rotateConfirm')))return;if(await hostAction('rotate_pin',{},'rotateOk'))togglePinEditor(false)});
+$('hostDisconnect').addEventListener('click',()=>{if(busy||!hostState||!hostState.clients||!confirm(tr('disconnectConfirm')))return;hostAction('disconnect_all',{},'disconnectOk')});
+$('hostQuit').addEventListener('click',()=>{if(busy||!confirm(tr('quitConfirm')))return;hostAction('quit',{},'quitting')});
+$('language').addEventListener('change',()=>{setTimeout(renderCopy,0)});
+renderCopy();
+refreshHost();
+setInterval(()=>{if(!document.hidden)refreshHost()},2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHost()});
+window.__lanloomDesktop={refresh:refreshHost,state:()=>hostState,setView};
+})();
+</script>
+</body></html>
