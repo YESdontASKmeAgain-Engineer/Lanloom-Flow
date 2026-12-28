@@ -1,0 +1,72 @@
+name: Build Windows and Android
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      LANLOOM_TEST_UI_SYNC: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare dependencies
+        run: |
+          "ANDROID_JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
+          "ANDROID_SDK_ROOT=$env:ANDROID_HOME" >> $env:GITHUB_ENV
+          if (!(Test-Path "$env:ANDROID_HOME/platforms/android-35/android.jar") -or !(Test-Path "$env:ANDROID_HOME/build-tools/35.0.0/aapt2.exe")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'platforms;android-35' 'build-tools;35.0.0'
+            if ($LASTEXITCODE) { throw 'Android SDK installation failed' }
+          }
+          python -m pip install -r requirements.txt zxing-cpp
+          if ($LASTEXITCODE) { throw 'Python installation failed' }
+          python scripts/dependencies.py
+      - name: Build APK and signed UI with disposable test identities
+        run: |
+          python -m android.publish_ui --init
+          if ($LASTEXITCODE) { throw 'UI build failed' }
+          $env:LANLOOM_KEYSTORE_PASSWORD = [guid]::NewGuid().ToString('N')
+          python android/build_apk.py
+      - name: Test streaming, controls, pairing and UI sync
+        run: |
+          node tests/test_ui.js
+          if ($LASTEXITCODE) { throw 'Desktop UI test failed' }
+          python -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py
+      - name: Package Windows host and verify embedded assets
+        run: |
+          python -m PyInstaller --noconfirm --clean --distpath deliver 'Lanloom Flow.spec'
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          python -m pytest -q tests/test_artifact.py
+      - name: Stage test builds and notices
+        run: python -m scripts.package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Lanloom-TEST-ONLY-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .build/out/*.exe
+            .build/out/*.apk
+            .build/out/lanloom-ui.json
+            .build/out/SHA256SUMS.txt
+            .build/out/ThirdParty.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

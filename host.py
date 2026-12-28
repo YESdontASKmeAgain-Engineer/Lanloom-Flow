@@ -189,12 +189,12 @@ def wg_capture_jpeg(cam, quality: int, resolution: int):
 
 
 def ffmpeg_path() -> str | None:
-    """Locate the bundled ffmpeg.exe (one-file build) or a dev-toolchain copy."""
-    base = getattr(sys, '_MEIPASS', None)
-    if base:
-        for candidate in (Path(base) / 'ffmpeg' / 'ffmpeg.exe', Path(base) / 'ffmpeg.exe'):
-            if candidate.exists():
-                return str(candidate)
+    """Elevated public builds only use an administrator-installed encoder."""
+    if getattr(sys, 'frozen', False):
+        from win32com.shell import shell, shellcon
+        root = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAM_FILES, 0, 0))
+        exe = root / 'FFmpeg' / 'bin' / 'ffmpeg.exe'
+        return str(exe) if exe.is_file() else None
     dev = Path(__file__).resolve().parent / '.build' / 'ffmpeg'
     if dev.exists():
         for candidate in dev.rglob('ffmpeg.exe'):

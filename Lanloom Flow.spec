@@ -11,7 +11,7 @@ name_block.write_bytes(bytes(5 * 2) + (len(title) // 2).to_bytes(2, 'little') + 
 a = Analysis(
     ['launch_host.py'],
     pathex=[],
-    binaries=[('.build/ffmpeg/ffmpeg.exe', 'ffmpeg')],
+    binaries=[],
     datas=[('web/index.html', 'web'), ('web/lanloom.ico', 'web'), ('webview2', 'webview2'),
            ('deliver/Lanloom Flow Android.apk', 'apk'), ('deliver/lanloom-ui.json', 'ui')],
     hiddenimports=[],
@@ -22,6 +22,8 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+# Video I/O is unused: capture is DXGI/GDI and JPEG uses cv2.imencode.
+a.binaries = [entry for entry in a.binaries if 'opencv_videoio_ffmpeg' not in entry[0].lower()]
 pyz = PYZ(a.pure)
 
 exe = EXE(

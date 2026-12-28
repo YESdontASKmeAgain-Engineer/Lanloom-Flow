@@ -86,6 +86,14 @@ class ArtifactTests(unittest.TestCase):
         self.assertTrue(any(name.startswith('qrcode') for name in self.python_archive.toc),
                         'qrcode module is bundled for the install QR')
 
+    def test_distribution_excludes_private_keys_and_external_encoder(self):
+        for entry in self.entries:
+            name = entry.lower()
+            self.assertFalse(name.endswith(('.jks', '.pem', '.p12', '.key', '.keystore', 'ffmpeg.exe')), entry)
+            self.assertNotIn('opencv_videoio_ffmpeg', name)
+        self.assertEqual(self.archive.extract('ui\\lanloom-ui.json'),
+                         (ROOT / 'deliver' / 'lanloom-ui.json').read_bytes())
+
     def test_build_output_has_exactly_a_hash_and_positive_size(self):
         self.assertTrue(hashlib.sha256(self.exe.read_bytes()).hexdigest())
         self.assertGreater(self.exe.stat().st_size, 1_000_000)

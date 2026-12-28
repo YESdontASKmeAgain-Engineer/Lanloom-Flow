@@ -79,11 +79,10 @@ def find_toolchain() -> tuple[Path, Path, Path]:
     sdk = Path(os.environ.get("ANDROID_SDK_ROOT", toolchain / "sdk"))
     if not (sdk / "build-tools").is_dir():
         fail(f"Android build-tools not found under {sdk}. See the root README.md for toolchain setup.")
-    build_tools = sorted((sdk / "build-tools").iterdir())[-1]
-    platforms = sorted((sdk / "platforms").glob("android-*"))
-    if not platforms:
-        fail(f"Android platform (android.jar) not found under {sdk / 'platforms'}.")
-    android_jar = platforms[-1] / "android.jar"
+    build_tools = sdk / 'build-tools' / '35.0.0'
+    android_jar = sdk / 'platforms' / 'android-35' / 'android.jar'
+    if not android_jar.is_file():
+        fail('Install Android SDK Platform 35.')
     if jdk is None or not (jdk / "bin" / "javac.exe").exists():
         fail("JDK 17 not found. Set LANLOOM_TOOLCHAIN or ANDROID_JAVA_HOME.")
     for name in ("aapt2.exe", "zipalign.exe"):
