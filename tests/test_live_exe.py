@@ -118,7 +118,7 @@ class PackagedDesktopSmoke(unittest.TestCase):
                 failure.read_text(encoding='utf-8', errors='replace') if failure.exists() else 'no failure marker'))
             self.assertTrue(desktop_url.startswith(f'http://127.0.0.1:{port}/desktop/'), desktop_url)
             self.assertEqual(health.get('name'), 'Lanloom Flow')
-            self.assertEqual(health.get('version'), '0.3.7')
+            self.assertEqual(health.get('version'), '0.5.2')
             self.assertTrue(health.get('desktop_page_ready'),
                             'Embedded UI did not report ready; logs: '
                             + (log.read_text(encoding='utf-8', errors='replace')[-1800:] if log.exists() else '(none)'))

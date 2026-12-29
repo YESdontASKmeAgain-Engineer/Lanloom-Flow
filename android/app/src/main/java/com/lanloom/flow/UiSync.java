@@ -52,7 +52,8 @@ final class UiSync {
         return old==null ? new UiBundle() : UiBundle.parse(old,appCode);
     }
     private static byte[] fetch(String base,String part) throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(base+part).openConnection(Proxy.NO_PROXY);
+        URL url=new URL(base+part);
+        HttpURLConnection c=Mesh.open(url);
         c.setConnectTimeout(2500);c.setReadTimeout(3500);c.setUseCaches(false);c.setInstanceFollowRedirects(false);
         try {
             if (c.getResponseCode()!=200) throw new IOException("No UI resource");
@@ -63,7 +64,7 @@ final class UiSync {
         String[] endpoint=LanClient.parseAddress(address);
         if(endpoint==null) throw new IOException("No paired host");
         InetAddress ip=InetAddress.getByName(endpoint[0]);
-        if(!(ip instanceof Inet4Address) || !(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress()))
+        if(!(ip instanceof Inet4Address) || !(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress() || LanClient.tailAddress(ip.getHostAddress())))
             throw new IOException("LAN only");
         String base="http://"+ip.getHostAddress()+":"+Integer.parseInt(endpoint[1])+"/ui/v1/";
         JSONObject envelope=json(fetch(base,"manifest"));

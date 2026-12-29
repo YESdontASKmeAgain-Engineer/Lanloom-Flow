@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PYTHONUTF8: '1'
       LANLOOM_TEST_UI_SYNC: '1'
@@ -29,7 +29,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: mesh/go.mod
+          cache-dependency-path: mesh/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
       - name: Prepare dependencies
+        shell: powershell
         run: |
           "ANDROID_JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
           "ANDROID_SDK_ROOT=$env:ANDROID_HOME" >> $env:GITHUB_ENV
@@ -37,20 +45,38 @@ jobs:
             & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'platforms;android-35' 'build-tools;35.0.0'
             if ($LASTEXITCODE) { throw 'Android SDK installation failed' }
           }
+          $clang = 'toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android26-clang.cmd'
+          $ndk = $env:ANDROID_NDK_HOME
+          if (!($ndk -and (Test-Path "$ndk/$clang"))) {
+            $installed = Get-ChildItem "$env:ANDROID_HOME/ndk" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+            $match = $installed | Where-Object { Test-Path "$($_.FullName)/$clang" } | Select-Object -First 1
+            if ($match) { $ndk = $match.FullName } else { $ndk = '' }
+          }
+          if (!$ndk) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'ndk;30.0.16248370'
+            if ($LASTEXITCODE) { throw 'Android NDK installation failed' }
+            $ndk = Join-Path $env:ANDROID_HOME 'ndk/30.0.16248370'
+          }
+          if (!(Test-Path "$ndk/$clang")) { throw 'Android NDK with arm64 clang toolchain not found' }
+          "ANDROID_NDK_HOME=$ndk" >> $env:GITHUB_ENV
           python -m pip install -r requirements.txt zxing-cpp
           if ($LASTEXITCODE) { throw 'Python installation failed' }
           python scripts/dependencies.py
+      - name: Build embedded mesh components from source
+        run: |
+          python mesh/build.py
+          if ($LASTEXITCODE) { throw 'Mesh build failed' }
       - name: Build APK and signed UI with disposable test identities
         run: |
           python -m android.publish_ui --init
           if ($LASTEXITCODE) { throw 'UI build failed' }
           $env:LANLOOM_KEYSTORE_PASSWORD = [guid]::NewGuid().ToString('N')
           python android/build_apk.py
-      - name: Test streaming, controls, pairing and UI sync
+      - name: Test streaming, controls, pairing, updates and UI sync
         run: |
           node tests/test_ui.js
           if ($LASTEXITCODE) { throw 'Desktop UI test failed' }
-          python -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py
+          python -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py tests/test_update_feed.py tests/test_mesh.py tests/test_tailguard.py tests/test_udpvideo.py tests/test_wanvideo.py tests/test_linktest.py
       - name: Package Windows host and verify embedded assets
         run: |
           python -m PyInstaller --noconfirm --clean --distpath deliver 'Lanloom Flow.spec'

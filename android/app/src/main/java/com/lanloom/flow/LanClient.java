@@ -45,6 +45,7 @@ public class LanClient {
         void onSettingsAck(int fps, int resolution);
 
         void onScreenSelected(int selected, List<ScreenInfo> screens);
+        default void onNetworkTest(JSONObject event) {}
     }
 
     public interface UploadCallback {
@@ -92,7 +93,74 @@ public class LanClient {
     private volatile boolean closing = false;
     private volatile String pairedId = "";
     private volatile String pairedName = "";
+    private volatile String pathType = "";
+    private volatile long sentAt, roundTrip = -1;
+    public String remoteStats(boolean english) {
+        if (!tailAddress(host)) return "";
+        long now = System.nanoTime() / 1000000L;
+        if (now - sentAt > 3500) {
+            sentAt = now;
+            sendJson("{\"t\":\"rtt\",\"n\":" + now + "}");
+        }
+        String label = "direct".equals(pathType) ? (english ? "Direct" : "直连") :
+                "relay".equals(pathType) ? (english ? "Relay" : "中继") : "TS";
+        return label + (roundTrip >= 0 ? " " + roundTrip + " ms" : "");
+    }
 
+    private volatile boolean canTest,preferHevc,disableHevc,hevcRequested,displayUdp;
+    private volatile UdpVideo video;
+    private volatile boolean allowDatagrams;
+    boolean videoRoute(){return tailAddress(host);}
+    public boolean udpActive(){return displayUdp;}
+    public void preferHevc(boolean enabled){preferHevc=enabled;}
+    public boolean retryH264(){
+        if(disableHevc || !hevcRequested)return false;
+        disableHevc=true;hevcRequested=false;stopStream();startStream("h264-au1");return true;
+    }
+    private void closeVideo(){
+        UdpVideo old=video;video=null;displayUdp=false;if(old!=null)old.close();
+    }
+    private void offerVideo(JSONObject m)throws IOException {
+        if(!allowDatagrams||closing||socket==null)return;
+        closeVideo();
+        UdpVideo path=new UdpVideo(java.net.InetAddress.getByName(connectedIp()),m.optInt("port"),m.optString("ticket"),this::videoFrame);
+        video=path;
+        if(closing||!allowDatagrams){path.close();return;}
+        new Thread(path,"lanloom-video-udp").start();
+    }
+    private volatile boolean wanRate;
+    private long rxSince,rxBytes;
+    private int rxPictures;
+    private synchronized void videoFrame(byte[] bytes){
+        if(wanRate && !closing){
+            long now=System.nanoTime();
+            if(rxSince==0 || now-rxSince>3000000000L){rxSince=now;rxBytes=0;rxPictures=0;}
+            else{
+                rxBytes+=bytes.length;rxPictures++;
+                if(now-rxSince>=1000000000L){
+                    sendJson("{\"t\":\"rxVideo\",\"bytes\":"+rxBytes+",\"frames\":"+rxPictures+",\"ms\":"+((now-rxSince)/1000000)+",\"udp\":"+displayUdp+"}");
+                    rxSince=now;rxBytes=0;rxPictures=0;
+                }
+            }
+        }
+        listener.onFrame(bytes);
+    }
+    private synchronized void resetRx(){rxSince=0;rxBytes=0;rxPictures=0;}
+    public boolean supportsWanRate(){return wanRate;}
+    public boolean supportsTest() { return canTest; }
+    String connectedIp() throws IOException {
+        Socket s=socket;
+        if(s==null || s.isClosed()) throw new IOException("Disconnected");
+        return Mesh.routes(host)?host:s.getInetAddress().getHostAddress();
+    }
+    public void testEvent(String action, int id, JSONObject result) {
+        if (!canTest || closing) return;
+        try {
+            JSONObject packet=new JSONObject().put("t","net").put("op",action).put("id",id);
+            if (result!=null) packet.put("result",result);
+            sendJson(packet.toString());
+        } catch (JSONException ignored) { }
+    }
     public String pairedId() { return pairedId; }
     public String pairedName() { return pairedName; }
 
@@ -135,6 +203,40 @@ public class LanClient {
         }
     }
 
+    interface VpnCheck { boolean accepts(String destination, String source); }
+    static volatile VpnCheck vpnCheck;
+    static boolean tailAddress(String address) {
+        if (address == null || !address.startsWith("100.")) return false;
+        String[] parts = address.split("\\.", -1);
+        if (parts.length != 4) return false;
+        try {
+            for (String p : parts) {
+                int octet = Integer.parseInt(p);
+                if (octet < 0 || octet > 255 || !p.equals(Integer.toString(octet))) return false;
+            }
+            int second = Integer.parseInt(parts[1]);
+            return second >= 64 && second <= 127;
+        } catch (NumberFormatException e) { return false; }
+    }
+    static void requirePrivateRoute(String address) throws IOException {
+        if (!tailAddress(address)) return;
+        VpnCheck check = vpnCheck;
+        if (check == null || !check.accepts(address, null)) throw new IOException("TAIL_OFFLINE");
+    }
+    private String connectSocket(Socket s) throws IOException {
+        java.net.InetAddress dest = java.net.InetAddress.getByName(host);
+        String ip = dest.getHostAddress();
+        String local=Mesh.connect(s,ip,port);
+        if(local!=null)return local;
+        requirePrivateRoute(ip);
+        s.connect(new InetSocketAddress(dest, port), tailAddress(ip) ? 11000 : 5000);
+        if (tailAddress(ip)) {
+            String source = s.getLocalAddress().getHostAddress();
+            VpnCheck check = vpnCheck;
+            if (!tailAddress(source) || check == null || !check.accepts(ip, source)) throw new IOException("TAIL_OFFLINE");
+        }
+        return "";
+    }
     public String getHost() {
         return host;
     }
@@ -155,11 +257,13 @@ public class LanClient {
             Socket s = new Socket();
             s.setTcpNoDelay(true);
             s.setReceiveBufferSize(1 << 20);
-            s.connect(new InetSocketAddress(host, port), 5000);
             socket = s;
+            if (closing) return;
+            String meshHeader=connectSocket(s);
+            if (closing) return;
             in = s.getInputStream();
             out = s.getOutputStream();
-            handshake();
+            handshake(meshHeader);
             Thread writer = new Thread(this::writeLoop, "lanloom-ws-writer");
             writer.setDaemon(true);
             writer.start();
@@ -183,17 +287,19 @@ public class LanClient {
             JSONObject body = new JSONObject();
             body.put("t", "pair");
             body.put("pin", pin);
+            body.put("netTest", 1);
+            if(videoRoute())body.put("videoPath",1);
             return body.toString().getBytes(StandardCharsets.UTF_8);
         } catch (JSONException error) {
             throw new IOException("invalid pairing payload");
         }
     }
 
-    private void handshake() throws Exception {
+    private void handshake(String meshHeader) throws Exception {
         byte[] nonce = new byte[16];
         RANDOM.nextBytes(nonce);
         String key = Base64.getEncoder().encodeToString(nonce);
-        String request = "GET /ws HTTP/1.1\r\n"
+        String request = "GET /ws HTTP/1.1\r\n" + meshHeader
                 + "Host: " + host + ":" + port + "\r\n"
                 + "Upgrade: websocket\r\n"
                 + "Connection: Upgrade\r\n"
@@ -271,7 +377,7 @@ public class LanClient {
             if (fin && opcode == 0x2 && !masked && fragment == null) {
                 byte[] binary = new byte[(int) length];
                 readExact(binary, binary.length);
-                listener.onFrame(binary);
+                videoFrame(binary);
                 continue;
             }
             payload = null;
@@ -328,7 +434,7 @@ public class LanClient {
                     if (finalOpcode == 0x1) {
                         handleText(new String(full, StandardCharsets.UTF_8));
                     } else if (finalOpcode == 0x2) {
-                        listener.onFrame(full);
+                        videoFrame(full);
                     }
                 }
             }
@@ -358,14 +464,33 @@ public class LanClient {
         try {
             JSONObject message = new JSONObject(json);
             String type = message.optString("t", "");
-            if ("paired".equals(type)) {
+            if ("net".equals(type) && canTest) {
+                listener.onNetworkTest(message);
+            } else if ("paired".equals(type)) {
+                canTest = message.optInt("netTest",0)==1;
+                wanRate=videoRoute()&&message.optBoolean("wanRate",false);
                 pairedId = LanDiscovery.cleanId(message.optString("device_id", ""));
                 pairedName = LanDiscovery.cleanName(message.optString("device_name", ""));
                 listener.onPaired(message.optString("version", ""), parseScreens(message.optJSONArray("screens")),
                         parseCodecs(message.optJSONArray("codecs")));
+            } else if ("rtt".equals(type)) {
+                long id = message.optLong("n", -1);
+                if (id == sentAt) {
+                    roundTrip = Math.max(0, System.nanoTime() / 1000000L - id);
+                    pathType = message.optString("route", "");
+                }
+            } else if ("videoOffer".equals(type)) {
+                offerVideo(message);
             } else if ("video".equals(type)) {
-                listener.onVideo(message.optInt("width", 0), message.optInt("height", 0),
-                        message.optString("sps", ""), message.optString("pps", ""));
+                resetRx();
+                UdpVideo path=video;int epoch=message.optInt("udpEpoch",0);
+                displayUdp=epoch>0 && path!=null;
+                if(epoch==0)closeVideo();
+                boolean hevc="hevc-au1".equals(message.optString("codec"));
+                hevcRequested=hevc;
+                Runnable notify=()->listener.onVideo(message.optInt("width", 0), message.optInt("height", 0),
+                        message.optString("sps", ""), hevc?"hevc":message.optString("pps", ""));
+                if(epoch==0)notify.run();else if(path!=null)path.config(epoch,notify);
             } else if ("error".equals(type)) {
                 listener.onError(message.optString("code", ""), message.optString("message", ""));
             } else if ("settings".equals(type)) {
@@ -471,13 +596,15 @@ public class LanClient {
         return Math.round(value * 10000.0) / 10000.0;
     }
 
-    public void setSettings(int fps, int resolution, int quality) {
+    public void setSettings(int fps, int resolution, int quality) {setSettings(fps,resolution,quality,0,15);}
+    public void setSettings(int fps,int resolution,int quality,int mode,int mbps){
         try {
             JSONObject body = new JSONObject();
             body.put("t", "settings");
             body.put("fps", fps);
             body.put("resolution", resolution);
             body.put("quality", quality);
+            if(videoRoute())body.put("wanMode",mode).put("wanMbps",mbps);
             sendJson(body.toString());
         } catch (JSONException ignored) {
             // cannot happen with primitive values
@@ -498,12 +625,18 @@ public class LanClient {
             body.put("t", "stream");
             body.put("on", true);
             body.put("codec", codec == null || codec.isEmpty() ? "jpeg" : codec);
+            allowDatagrams="h264-au1".equals(codec) && videoRoute();
+            if(allowDatagrams){
+                hevcRequested=preferHevc&&!disableHevc;
+                body.put("udpVideo",1);body.put("hevc",hevcRequested);
+            }else {hevcRequested=false;closeVideo();}
             sendJson(body.toString());
         } catch (JSONException ignored) {
         }
     }
 
     public void stopStream() {
+        allowDatagrams=false;closeVideo();
         sendJson("{\"t\":\"stream\",\"on\":false}");
     }
 
@@ -634,6 +767,7 @@ public class LanClient {
     }
 
     private void closeSocket() {
+        allowDatagrams=false;closeVideo();
         Socket s = socket;
         socket = null;
         if (s != null) {
@@ -656,12 +790,12 @@ public class LanClient {
             boolean ok = false;
             String message = "";
             try (InputStream body = stream; Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(host, port), 5000);
+                String meshHeader=connectSocket(s);
                 s.setSoTimeout(60000);
                 OutputStream o = s.getOutputStream();
                 String encoded = URLEncoder.encode(name == null || name.isEmpty() ? "file" : name, "UTF-8")
                         .replace("+", "%20");
-                String head = "POST /file HTTP/1.1\r\n"
+                String head = "POST /file HTTP/1.1\r\n" + meshHeader
                         + "Host: " + host + ":" + port + "\r\n"
                         + "X-Lanloom-Pin: " + uploadPin + "\r\n"
                         + "X-Filename: " + encoded + "\r\n"

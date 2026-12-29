@@ -1,6 +1,7 @@
 # Signing identities, generated trust anchors and local configuration
 android/keystore/
 android/app/src/main/java/com/lanloom/flow/UiTrust.java
+android/update-trust.json
 *.jks
 *.keystore
 *.pem

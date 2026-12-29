@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ArtifactTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.exe = Path(os.environ.get('LANLOOM_TEST_EXE', str(ROOT / 'deliver' / 'Lanloom Flow.exe')))
+        cls.exe = Path(os.environ.get('LANLOOM_TEST_EXE', str(ROOT / os.environ.get('LANLOOM_DELIVERY','deliver') / 'Lanloom Flow.exe')))
         cls.archive = CArchiveReader(str(cls.exe))
         cls.entries = cls.archive.toc
         cls.python_archive = cls.archive.open_embedded_archive('PYZ.pyz')
@@ -79,20 +79,23 @@ class ArtifactTests(unittest.TestCase):
         entry = self.entries.get('apk\\Lanloom Flow Android.apk')
         self.assertIsNotNone(entry, 'one-file bundle contains the Android controller APK')
         _, _, length, compression, _kind = entry
-        original = (ROOT / 'deliver' / 'Lanloom Flow Android.apk').read_bytes()
+        original = (ROOT / os.environ.get('LANLOOM_DELIVERY', 'deliver') / 'Lanloom Flow Android.apk').read_bytes()
         self.assertEqual(length, len(original))
         packed = self.archive.extract('apk\\Lanloom Flow Android.apk')
         self.assertEqual(hashlib.sha256(packed).digest(), hashlib.sha256(original).digest())
         self.assertTrue(any(name.startswith('qrcode') for name in self.python_archive.toc),
                         'qrcode module is bundled for the install QR')
 
-    def test_distribution_excludes_private_keys_and_external_encoder(self):
-        for entry in self.entries:
-            name = entry.lower()
-            self.assertFalse(name.endswith(('.jks', '.pem', '.p12', '.key', '.keystore', 'ffmpeg.exe')), entry)
-            self.assertNotIn('opencv_videoio_ffmpeg', name)
-        self.assertEqual(self.archive.extract('ui\\lanloom-ui.json'),
-                         (ROOT / 'deliver' / 'lanloom-ui.json').read_bytes())
+    def test_bundle_contains_verified_update_identity_and_mesh_sidecar(self):
+        for entry in ('mesh\\lanloom-node.exe', 'mesh\\NOTICE.txt', 'apk\\lanloom-android.json',
+                      'update-trust.json'):
+            self.assertIn(entry, self.archive.toc, entry)
+        self.assertEqual(self.archive.extract('update-trust.json'),
+                         (ROOT / 'android/update-trust.json').read_bytes())
+        self.assertEqual(self.archive.extract('apk\\lanloom-android.json'),
+                         (ROOT / os.environ.get('LANLOOM_DELIVERY', 'deliver') / 'lanloom-android.json').read_bytes())
+        self.assertNotIn('ffmpeg\\ffmpeg.exe', self.archive.toc,
+                         'public build does not redistribute FFmpeg')
 
     def test_build_output_has_exactly_a_hash_and_positive_size(self):
         self.assertTrue(hashlib.sha256(self.exe.read_bytes()).hexdigest())

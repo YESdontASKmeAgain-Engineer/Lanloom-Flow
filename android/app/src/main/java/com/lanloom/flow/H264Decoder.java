@@ -60,17 +60,44 @@ public final class H264Decoder {
         return ByteBuffer.wrap(bytes);
     }
 
+    static String hardwareHevc(int width,int height) {
+        try {
+            for(android.media.MediaCodecInfo info:new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()){
+                if(info.isEncoder())continue;
+                String name=info.getName().toLowerCase(java.util.Locale.ROOT);
+                if(android.os.Build.VERSION.SDK_INT>=29 ? !info.isHardwareAccelerated() :
+                    name.startsWith("omx.google.")||name.startsWith("c2.android.")||name.startsWith("c2.google."))continue;
+                for(String mime:info.getSupportedTypes())if("video/hevc".equalsIgnoreCase(mime)){
+                    android.media.MediaCodecInfo.VideoCapabilities caps=info.getCapabilitiesForType(mime).getVideoCapabilities();
+                    if(caps!=null&&caps.isSizeSupported(width,height))return info.getName();
+                }
+            }
+        }catch(RuntimeException ignored) { }
+        return null;
+    }
+
     public void start(int width, int height, String sps, String pps, SurfaceTexture texture) {
         startingUntil = SystemClock.uptimeMillis() + 600;
         work.post(() -> {
             if (closed.get()) return;
             try {
                 surface = new Surface(texture);
-                MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
-                format.setByteBuffer("csd-0", csd(sps, 7));
-                format.setByteBuffer("csd-1", csd(pps, 8));
+                boolean hevc="hevc".equals(pps);
+                MediaFormat format = MediaFormat.createVideoFormat(hevc?"video/hevc":"video/avc", width, height);
+                if(hevc){
+                    byte[] config=Base64.getDecoder().decode(sps);
+                    if(config.length<18 || config.length>65536 || ByteBuffer.wrap(config).getInt()!=1 || ((config[4]>>1)&63)!=32)
+                        throw new IllegalArgumentException("Invalid HEVC config");
+                    format.setByteBuffer("csd-0",ByteBuffer.wrap(config));
+                    String name=hardwareHevc(width,height);
+                    if(name==null)throw new IllegalStateException("HEVC hardware unavailable");
+                    codec=MediaCodec.createByCodecName(name);
+                }else{
+                    format.setByteBuffer("csd-0", csd(sps, 7));
+                    format.setByteBuffer("csd-1", csd(pps, 8));
+                    codec = MediaCodec.createDecoderByType("video/avc");
+                }
                 format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(2 * 1024 * 1024, width * height));
-                codec = MediaCodec.createDecoderByType("video/avc");
                 codec.setCallback(callback, work);
                 codec.configure(format, surface, null, 0);
                 codec.start();

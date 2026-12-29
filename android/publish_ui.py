@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent
 PRIVATE = BASE / 'keystore/lanloom-ui-private.pem'
 PUBLIC = BASE / 'app/src/main/java/com/lanloom/flow/UiTrust.java'
 SOURCE = BASE / 'ui-source.json'
-TARGET = BASE.parent / 'deliver/lanloom-ui.json'
+TARGET = BASE.parent / os.environ.get('LANLOOM_DELIVERY','deliver') / 'lanloom-ui.json'
 
 
 def encode(value):
@@ -21,7 +21,7 @@ def encode(value):
 
 
 def openssl(*args, data=b''):
-    exe = shutil.which('openssl')
+    exe = shutil.which('openssl') or (r'C:\Program Files\Git\usr\bin\openssl.exe' if os.name=='nt' and Path(r'C:\Program Files\Git\usr\bin\openssl.exe').is_file() else None)
     if not exe:
         raise RuntimeError('OpenSSL is required to sign UI releases')
     return subprocess.run([exe, *args], input=data, check=True, capture_output=True, timeout=25).stdout
@@ -31,6 +31,7 @@ def trust(init):
     if init:
         if PRIVATE.exists() or PUBLIC.exists() or TARGET.exists():
             raise RuntimeError('An existing UI identity cannot be reset by --init')
+        PRIVATE.parent.mkdir(parents=True, exist_ok=True)
         with PRIVATE.open('xb') as f:
             f.write(openssl('genpkey','-algorithm','EC','-pkeyopt','ec_paramgen_curve:P-256'))
     key = base64.b64encode(openssl('pkey','-in',str(PRIVATE),'-pubout','-outform','DER')).decode()
@@ -54,20 +55,25 @@ def bundle(source, version, minimum=33):
 
 
 def publish(init=False, minimum=33):
-    PRIVATE.parent.mkdir(parents=True, exist_ok=True)
-    TARGET.parent.mkdir(parents=True, exist_ok=True)
-    (BASE.parent / '.build').mkdir(exist_ok=True)
     trust(init)
     source = json.loads(SOURCE.read_text(encoding='utf-8-sig'))
+    if 'panels' in source['style']:minimum=max(minimum,42)
     version = 1
     if TARGET.exists():
         previous = json.loads(TARGET.read_bytes())
-        old = json.loads(base64.b64decode(previous['manifest']['message']))
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import hashes,serialization
+        key=serialization.load_pem_private_key(PRIVATE.read_bytes(),password=None).public_key()
+        msg=base64.b64decode(previous['manifest']['message'],validate=True)
+        key.verify(base64.b64decode(previous['manifest']['signature'],validate=True),msg,ec.ECDSA(hashes.SHA256()))
+        old=json.loads(msg)
+        if old.get('app')!='com.lanloom.flow.ui':raise ValueError('Invalid UI identity')
         version = old['revision']+1
         if old['minimum']==minimum and all(base64.b64decode(previous['sections'][k])==encode(v) for k,v in source.items()) and len(source)==3:
             print('UI revision',old['revision'],'unchanged');return
     data = bundle(source,version,minimum)
-    with tempfile.TemporaryDirectory(dir=BASE.parent/'.build') as td:
+    TARGET.parent.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory(dir=TARGET.parent) as td:
         staged=Path(td)/TARGET.name
         staged.write_bytes(encode(data))
         from android.build_apk import find_toolchain

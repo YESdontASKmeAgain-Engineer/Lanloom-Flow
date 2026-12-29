@@ -19,7 +19,8 @@ class UiSyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_sync(self):
         j,_,jar=find_toolchain()
         harness=ROOT/'.build/android-test'
-        classes=max((ROOT/'android').glob(f'.apk-{host.APK_VERSION}-*/classes.jar'),key=lambda f:f.stat().st_mtime)
+        from android.build_apk import VERSION_NAME
+        classes=max((ROOT/'android').glob(f'.apk-{VERSION_NAME}-*/classes.jar'),key=lambda f:f.stat().st_mtime)
         with tempfile.TemporaryDirectory(dir=ROOT/'.build') as tmp:
             work=Path(tmp)
             cp=os.pathsep.join(map(str,[classes,work,harness/'json.jar',jar]))

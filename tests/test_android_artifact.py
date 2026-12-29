@@ -6,7 +6,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APK = ROOT / 'deliver' / 'Lanloom Flow Android.apk'
+import os
+APK = ROOT / os.environ.get('LANLOOM_DELIVERY', 'deliver') / 'Lanloom Flow Android.apk'
 SRC = ROOT / 'android' / 'app' / 'src' / 'main'
 JAVA = SRC / 'java' / 'com' / 'lanloom' / 'flow'
 
@@ -19,11 +20,13 @@ class AndroidArtifactTests(unittest.TestCase):
         self.assertIn(b'APK Sig Block 42', data, 'APK Signing Block present (v2/v3)')
         with zipfile.ZipFile(APK) as apk:
             names = set(apk.namelist())
-            for required in ('AndroidManifest.xml', 'classes.dex', 'resources.arsc'):
+            for required in ('AndroidManifest.xml', 'classes.dex', 'resources.arsc',
+                             'lib/arm64-v8a/liblanloom.so', 'assets/mesh-NOTICE.txt'):
                 self.assertIn(required, names)
             dex = apk.read('classes.dex')
         for marker in (b'Lcom/lanloom/flow/MainActivity;', b'Lcom/lanloom/flow/LanClient;',
-                       b'Lcom/lanloom/flow/RemoteView;', b'Lcom/lanloom/flow/ImeEditText;'):
+                       b'Lcom/lanloom/flow/RemoteView;', b'Lcom/lanloom/flow/ImeEditText;',
+                       b'Lcom/lanloom/flow/MeshService;', b'Lcom/lanloom/flow/Mesh;', b'Lcom/lanloom/flow/FlowPanel;'):
             self.assertIn(marker, dex, f'dex contains {marker.decode()}')
 
     def test_manifest_requests_lan_internet_and_allows_private_http(self):
@@ -70,8 +73,10 @@ class AndroidArtifactTests(unittest.TestCase):
         code = re.search(r'VERSION_CODE = "(\d+)"', build)[1]
         self.assertIn(f'APP_VERSION_NAME = "{name}";', activity)
         self.assertIn(f'APP_VERSION_CODE = {code};', activity)
-        self.assertIn(f"APK_VERSION = '{name}'", host)
-        self.assertIn(f'ANDROID_VERSION_CODE = {code}\n', host)
+        from update_feed import read_release
+        published=read_release(APK)
+        self.assertEqual((published.version,published.code),(name,int(code)))
+        self.assertIn('android_release()',host)
 
     def test_discovery_is_receive_only_and_last_device_comes_from_pairing(self):
         import xml.etree.ElementTree as ET

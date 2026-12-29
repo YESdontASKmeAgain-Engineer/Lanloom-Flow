@@ -25,7 +25,8 @@ class BuildEntryTests(unittest.TestCase):
         self.assertIn("icon='web/lanloom.ico'", spec)
         self.assertIn('resources=[', spec)
         self.assertIn('pythonnet>=3.0.5', source)
-        self.assertIn('deliver\\Lanloom Flow.exe', source)
+        self.assertIn('%LANLOOM_DELIVERY%\\Lanloom Flow.exe', source)
+        self.assertIn('LANLOOM_DELIVERY=deliver', source)
         self.assertIn('SHA256', source)
         self.assertIn('exit /b 2', source)
 

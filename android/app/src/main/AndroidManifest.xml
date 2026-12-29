@@ -27,6 +27,9 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <service android:name=".MeshService" android:process=":mesh"
+            android:exported="false" android:stopWithTask="true" />
+
         <service
             android:name=".LanloomService"
             android:exported="false"

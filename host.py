@@ -24,7 +24,9 @@ from PIL import ImageGrab, Image
 from pynput import keyboard, mouse
 
 APP_NAME = 'Lanloom Flow'
-VERSION = '0.3.7'
+VERSION = '0.5.2'
+from update_feed import Feed, APK as UPDATE_APK
+from wanvideo import Window as VideoWindow, Picture, is_idr
 TASKBAR_APP_ID = 'Lanloom.Flow.Desktop'
 AUTOSTART_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 PORT = int(os.environ.get('LANLOOM_PORT', '8765'))
@@ -189,7 +191,7 @@ def wg_capture_jpeg(cam, quality: int, resolution: int):
 
 
 def ffmpeg_path() -> str | None:
-    """Elevated public builds only use an administrator-installed encoder."""
+    """Use an administrator-installed encoder for frozen public builds."""
     if getattr(sys, 'frozen', False):
         from win32com.shell import shell, shellcon
         root = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAM_FILES, 0, 0))
@@ -234,7 +236,33 @@ def _avc_units(data, length_size, count=None):
     return units, pos
 
 
-def avc_packets(pipe):
+def hevc_key(frame):
+    pos = frame.find(NAL_PREFIX)
+    while pos >= 0 and pos+5 < len(frame):
+        kind = (frame[pos+4] >> 1) & 63
+        if kind < 32:
+            return kind in (16,17,18,19,20,21)
+        pos = frame.find(NAL_PREFIX,pos+5)
+    return False
+
+
+def hevc_config(record):
+    if len(record)<23 or record[0]!=1:
+        raise ValueError('Invalid HEVC configuration')
+    pos, sets = 23, {}
+    for _ in range(record[22]):
+        if pos+3>len(record):raise ValueError('Short HEVC array')
+        kind = record[pos]&63
+        n = int.from_bytes(record[pos+1:pos+3],'big');pos+=3
+        if not n:continue
+        units, used = _avc_units(record[pos:],2,n);pos+=used
+        if any(len(u)<6 or (u[4]>>1)&63!=kind for u in units):raise ValueError('HEVC array type')
+        sets[kind]=b''.join(units)
+    if not {32,33,34}<=sets.keys():raise ValueError('Missing VPS/SPS/PPS')
+    return (sets[32]+sets[33]+sets[34],b''), 1+(record[21]&3)
+
+
+def avc_packets(pipe,hevc=False):
     """FLV is only a length envelope on the local pipe, never sent to Android.
 
     A raw pipe read can split a slice or contain several pictures. An AVC FLV
@@ -263,6 +291,21 @@ def avc_packets(pipe):
         if int.from_bytes(exact(4), 'big') != size + 11:
             raise ValueError('Invalid FLV size')
         if tag[0] != 9:
+            continue
+        if hevc:
+            if size<5 or not body[0]&128 or body[1:5]!=b'hvc1':
+                raise ValueError('Expected HEVC video')
+            kind=body[0]&15
+            if kind==0:
+                config,length_size=hevc_config(body[5:])
+            elif kind in (1,3):
+                if not length_size:raise ValueError('Missing HEVC configuration')
+                units,_=_avc_units(body[8 if kind==1 else 5:],length_size)
+                picture=b''.join(units)
+                if config and not hevc_key(picture):continue
+                yield config,picture
+                config=None
+            elif kind==2:return
             continue
         if size < 5 or body[0] & 15 != 7:
             raise ValueError('Expected AVC video')
@@ -322,7 +365,9 @@ class H264Encoder:
     """D3D11 desktop texture -> NVENC; retain raw input for non-DDA desktops."""
 
     def __init__(self, width: int, height: int, fps: int = 60, bitrate: int = 55_000_000,
-                 *, output_idx: int | None = None, resize: bool = False, quality: int = 80):
+                 *, output_idx: int | None = None, resize: bool = False, quality: int = 80, hevc: bool = False,
+                 remote: bool = False):
+        self.hevc=hevc
         exe = ffmpeg_path()
         if not exe:
             raise RuntimeError('ffmpeg not found')
@@ -345,10 +390,17 @@ class H264Encoder:
             args += ['-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{width}x{height}',
                      '-framerate', str(fps), '-i', 'pipe:0', '-pix_fmt', 'nv12']
         cq = max(15, min(28, round(18 + (80 - quality) / 4)))
-        args += ['-an', '-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull',
-                 '-profile:v', 'high', '-zerolatency', '1', '-delay', '0', '-bf', '0',
-                 '-rc', 'vbr', '-cq', str(cq), '-b:v', str(bitrate), '-maxrate', '90000000',
-                 '-bufsize', str(max(2_000_000, 90_000_000 * 3 // fps)), '-g', str(fps),
+        wan = remote or bitrate != 55_000_000
+        peak = int(bitrate*1.2) if wan else 90_000_000
+        # WAN: improve detail per bit, keeping zero lookahead and no B-frames.
+        rc = (['-rc', 'vbr', '-strict_gop', '1', '-rc-lookahead', '0',
+               '-multipass', 'qres', '-spatial-aq', '0'] if wan
+              else ['-rc', 'vbr', '-cq', str(cq)])
+        args += ['-an', '-c:v', 'hevc_nvenc' if hevc else 'h264_nvenc', '-preset', 'p4' if wan else 'p1', '-tune', 'ull',
+                 '-profile:v', 'main' if hevc else 'high', '-zerolatency', '1', '-delay', '0', '-bf', '0',
+                 *rc, '-b:v', str(bitrate), '-maxrate', str(peak),
+                 '-bufsize', str(max(150_000 if wan else 2_000_000, peak * (5 if wan else 3) // fps)),
+                 '-g', str(max(1, fps // 2) if wan else fps),
                  '-flush_packets', '1', '-flvflags', 'no_duration_filesize', '-f', 'flv', 'pipe:1']
         self.proc = subprocess.Popen(
             args, stdin=subprocess.DEVNULL if output_idx is not None else subprocess.PIPE,
@@ -371,7 +423,7 @@ class H264Encoder:
         self.proc.stdin.flush()
 
     def packets(self):
-        yield from avc_packets(self.proc.stdout)
+        yield from avc_packets(self.proc.stdout,self.hevc)
 
     def close(self) -> None:
         if self._closed:
@@ -436,14 +488,20 @@ def resource_path(relative: str) -> Path:
 
 HTML_PATH = resource_path('web/index.html')
 APK_BUNDLED = 'apk/Lanloom Flow Android.apk'
-APK_VERSION = '1.0.33'
-# Keep in sync with android/build_apk.py VERSION_CODE / VERSION_NAME when the app changes.
-ANDROID_VERSION_CODE = 34
+# The bundled and hot-published APKs use the same authenticated release format.
+FEED = Feed()
+
+def update_dir():
+    if getattr(sys,'frozen',False):return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent/os.environ.get('LANLOOM_DELIVERY','deliver')
+
+def android_release():
+    path=apk_path()
+    return FEED.current(path,update_dir()/UPDATE_APK) if path else None
 
 
 def ui_path() -> Path:
-    base = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent / 'deliver'
-    sidecar = base / 'lanloom-ui.json'
+    sidecar = update_dir() / 'lanloom-ui.json'
     return sidecar if sidecar.exists() else resource_path('ui/lanloom-ui.json')
 
 
@@ -452,8 +510,8 @@ def apk_path() -> Path | None:
     base = Path(__file__).resolve().parent
     for candidate in (
         resource_path(APK_BUNDLED),
-        base / 'deliver' / 'Lanloom Flow Android.apk',
-        base / 'android' / 'dist' / 'Lanloom Flow Android.apk',
+        update_dir() / UPDATE_APK,
+        base / 'android' / 'dist' / UPDATE_APK,
     ):
         try:
             if candidate.is_file() and candidate.stat().st_size > 20_000:
@@ -937,7 +995,25 @@ class HostServer:
         self.host_token = secrets.token_urlsafe(32)
         self.desktop_page_ready = False
         self.on_quit = None
-        self.app = web.Application(client_max_size=2 * 1024 * 1024 * 1024)
+        from tailguard import TailGuard, tail_ip
+        self.tail = TailGuard()
+        from meshhost import Mesh
+        self.mesh=Mesh()
+
+        @web.middleware
+        async def private_links(request, handler):
+            sock = request.transport.get_extra_info('sockname') if request.transport else None
+            if 'X-Lanloom-Mesh' in request.headers or 'X-Lanloom-Node' in request.headers:
+                request=self.mesh.accept(request,self.tail)
+            elif tail_ip(request.remote) or (sock and tail_ip(sock[0])):
+                if self.tail.mesh:raise web.HTTPForbidden(text='Embedded mode only')
+                await self.tail.check(request)
+            elif not self.is_lan(request.remote or ''):
+                raise web.HTTPForbidden(text='Private network only')
+            return await handler(request)
+
+        self.app = web.Application(client_max_size=2 * 1024 * 1024 * 1024, middlewares=[private_links])
+        self.app.on_cleanup.append(self.tail.cleanup)
         self.app.router.add_get('/', self.page)
         self.app.router.add_get('/desktop/{token}', self.desktop_page)
         self.app.router.add_get('/desktop/{token}/', self.desktop_page)
@@ -946,6 +1022,9 @@ class HostServer:
         self.app.router.add_get('/host/state', self.host_state)
         self.app.router.add_post('/host/action', self.host_action)
         self.app.router.add_post('/host/ready', self.host_ready)
+        from linktest import LinkTest
+        self.linktest = LinkTest()
+        self.app.router.add_route('*','/net/{part}',self.linktest.http)
         self.app.router.add_get('/ws', self.ws)
         self.app.router.add_post('/file', self.receive_file)
         self.app.router.add_get('/update-manifest', self.update_manifest)
@@ -976,20 +1055,17 @@ class HostServer:
 
     async def install_page(self, request: web.Request) -> web.Response:
         """Plain install/landing page for tablets and phones that scanned the host's QR code."""
-        if not self.is_lan(request.remote or ''):
-            raise web.HTTPForbidden(text='LAN peers only')
+        if not self.is_lan(request.remote or '') and not self.tail.valid(request):
+            raise web.HTTPForbidden(text='LAN or approved private peer only')
         import html as html_lib
         addresses = lan_status()['addresses']
         host_ip = addresses[0] if addresses else ''
-        apk = apk_path()
-        if apk is not None:
-            try:
-                size_kb = max(1, round(apk.stat().st_size / 1024))
-            except OSError:
-                size_kb = 0
+        release = await asyncio.to_thread(android_release)
+        if release is not None:
+            size_kb = max(1, round(len(release.data) / 1024))
             action = ('<a class="btn primary" href="/install/app.apk" download="Lanloom-Flow-Android.apk" '
                       'data-i="download">下载 Android 安装包</a>')
-            meta = f'Android 8.0+ · {size_kb} KB · v{APK_VERSION}'
+            meta = f'Android 8.0+ · {size_kb} KB · v{release.version}'
         else:
             action = ('<p class="warn" data-i="missing">安装包没有随程序打包：请把 deliver 里的 APK '
                       '放到程序旁边或重新构建 EXE。</p>')
@@ -1001,23 +1077,21 @@ class HostServer:
 
     async def install_apk(self, request: web.Request) -> web.Response:
         """Serve the bundled Android controller package to LAN devices."""
-        if not self.is_lan(request.remote or ''):
-            raise web.HTTPForbidden(text='LAN peers only')
-        apk = apk_path()
-        if apk is None:
-            raise web.HTTPNotFound(text='Android package is not bundled with this build.')
-        try:
-            data = apk.read_bytes()
-        except OSError:
-            raise web.HTTPNotFound(text='Android package is not readable.')
+        if not self.is_lan(request.remote or '') and not self.tail.valid(request):
+            raise web.HTTPForbidden(text='LAN or approved private peer only')
+        release = await asyncio.to_thread(android_release)
+        if release is None: raise web.HTTPNotFound(text='No verified Android release.')
+        if request.query.get('sha256',release.manifest['sha256'])!=release.manifest['sha256']:
+            raise web.HTTPConflict(text='Release changed. Check for updates again.')
+        data=release.data
         return web.Response(body=data, content_type='application/vnd.android.package-archive',
                             headers={'Content-Disposition': 'attachment; filename="Lanloom-Flow-Android.apk"',
                                      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
     async def ui_part(self, request: web.Request) -> web.Response:
         """Serve only pre-signed declarative data; read sidecar afresh after atomic publication."""
-        if not self.is_lan(request.remote or ''):
-            raise web.HTTPForbidden(text='LAN peers only')
+        if not self.is_lan(request.remote or '') and not self.tail.valid(request):
+            raise web.HTTPForbidden(text='LAN or approved private peer only')
         part = request.match_info['part']
         if part not in ('manifest', 'style', 'tools', 'labels'):
             raise web.HTTPNotFound()
@@ -1041,22 +1115,11 @@ class HostServer:
 
     async def android_latest(self, request: web.Request) -> web.Response:
         """Tells the Android controller which APK version this host can serve."""
-        if not self.is_lan(request.remote or ''):
-            raise web.HTTPForbidden(text='LAN peers only')
-        apk = apk_path()
-        size = 0
-        if apk is not None:
-            try:
-                size = apk.stat().st_size
-            except OSError:
-                size = 0
-        return web.json_response({
-            'name': APP_NAME,
-            'version_name': APK_VERSION,
-            'version_code': ANDROID_VERSION_CODE,
-            'size': size,
-            'apk_path': '/install/app.apk',
-        }, headers={'Cache-Control': 'no-store'})
+        if not self.is_lan(request.remote or '') and not self.tail.valid(request):
+            raise web.HTTPForbidden(text='LAN or approved private peer only')
+        release=await asyncio.to_thread(android_release)
+        if release is None:raise web.HTTPServiceUnavailable(text='No verified Android release.')
+        return web.json_response(dict(name=APP_NAME,**release.info()),headers={'Cache-Control':'no-store'})
 
     async def client_log(self, request: web.Request) -> web.Response:
         """Loopback-only sink for uncaught page errors so failures reach host.log."""
@@ -1083,17 +1146,19 @@ class HostServer:
     def host_snapshot(self) -> dict:
         lan = lan_status()
         addresses = [f'http://{ip}:{self.port}' for ip in lan['addresses']]
-        install_url = (f'http://{lan["addresses"][0]}:{self.port}/install?v={APK_VERSION}'
-                       if lan['addresses'] else '')
-        apk = apk_path()
+        apk=android_release()
+        version=apk.version if apk else ''
+        install_url = (f'http://{lan["addresses"][0]}:{self.port}/install?v={version}'
+                       if lan['addresses'] and apk else '')
         return {
             'name': APP_NAME, 'version': VERSION, 'port': self.port,
             'address': addresses[0] if addresses else '', 'addresses': addresses,
-            'address_conflicts': lan['conflicts'],
+            'address_conflicts': lan['conflicts'], 'tail': self.tail.view(self.port),
+            'meter': self.linktest.view(), 'mesh':self.mesh.view(),
             'install_url': install_url,
             'install_qr': qr_svg(install_url),
             'apk_available': apk is not None,
-            'apk_version': APK_VERSION,
+            'apk_version': version,
             'device_id': self.settings.device_id, 'device_name': self.device_name,
             'discovery': self.settings.discovery, 'share_mac': self.settings.share_mac,
             'pin': self.settings.pin,
@@ -1117,7 +1182,24 @@ class HostServer:
 
     async def perform_host_action(self, action: str, data: dict) -> dict:
         """Shared by the in-window JS bridge; never exposed to LAN controllers."""
-        if action == 'set_sleep_guard':
+        if action == 'net_start':
+            self.linktest.start(data.get('value'))
+        elif action == 'net_cancel':
+            if data.get('value') == self.linktest.serial:
+                self.linktest.finish('cancelled')
+        elif action=='mesh_start':
+            self.tail.host_port=self.port
+            await self.mesh.enable(self.tail)
+        elif action=='mesh_login':
+            self.mesh.authorize()
+        elif action in ('mesh_stop','mesh_logout'):
+            if self.tail.mesh is not self.mesh:raise ValueError('Not enabled')
+            await self.mesh.stop(self.tail,action=='mesh_logout')
+        elif action == 'tail_refresh':
+            await self.tail.refresh()
+        elif action == 'tail_allow':
+            await self.tail.configure(data.get('value'))
+        elif action == 'set_sleep_guard':
             if not isinstance(data.get('value'), bool):
                 raise ValueError('Invalid sleep-guard value.')
             previous = self.settings.sleep_guard
@@ -1192,6 +1274,7 @@ class HostServer:
 
     async def host_state(self, request: web.Request) -> web.Response:
         self.host_require_authorized(request)
+        await asyncio.to_thread(android_release)  # Warm the verified cache off the video loop.
         return web.json_response(self.host_snapshot(), headers={'Cache-Control': 'no-store'})
 
     async def host_ready(self, request: web.Request) -> web.Response:
@@ -1284,8 +1367,9 @@ class HostServer:
     async def receive_file(self, request: web.Request) -> web.Response:
         # Only an already-paired LAN peer is allowed to upload.
         peer = request.remote or ''
-        if not self.is_lan(peer):
-            raise web.HTTPForbidden(text='LAN peer required')
+        private = self.tail.valid(request)
+        if not self.is_lan(peer) and not (private and self.tail.active & self.clients):
+            raise web.HTTPForbidden(text='Paired device required')
         pin = request.headers.get('X-Lanloom-Pin', '')
         if not secrets.compare_digest(pin, self.settings.pin):
             raise web.HTTPUnauthorized(text='Invalid pairing PIN')
@@ -1303,6 +1387,8 @@ class HostServer:
         try:
             with temp.open('wb') as f:
                 async for chunk in request.content.iter_chunked(1024 * 1024):
+                    if private and not (self.tail.valid(request) and self.tail.active & self.clients):
+                        raise web.HTTPForbidden(text='Access revoked')
                     total += len(chunk)
                     if total > 2 * 1024 * 1024 * 1024:
                         raise web.HTTPRequestEntityTooLarge(max_size=2 * 1024 * 1024 * 1024, actual_size=total)
@@ -1332,8 +1418,8 @@ class HostServer:
             return False
 
     async def ws(self, request: web.Request) -> web.WebSocketResponse:
-        if not self.is_lan(request.remote or ''):
-            raise web.HTTPForbidden(text='LAN peers only')
+        if not self.is_lan(request.remote or '') and not self.tail.valid(request):
+            raise web.HTTPForbidden(text='LAN or approved private peer only')
         # Prevent a hostile web page on the same network from silently opening a
         # paired-input socket in the user's already-authenticated browser.
         origin = request.headers.get('Origin', '')
@@ -1344,8 +1430,23 @@ class HostServer:
                     raise web.HTTPForbidden(text='Browser origin does not match this host')
             except ValueError:
                 raise web.HTTPForbidden(text='Invalid browser origin')
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1024 * 1024)
+        from tailguard import EPOCH
+        private = EPOCH in request
+        opts = {'autoping': False, 'writer_limit': 16384, 'compress': False} if private else {}
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1024 * 1024, **opts)
         await ws.prepare(request)
+        flow = VideoWindow() if private else None
+        if private:
+            request.transport.set_write_buffer_limits(high=49152, low=16384)
+            try:
+                request.transport.get_extra_info('socket').setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 98304)
+            except (AttributeError, OSError):
+                LOG.debug('Using default TCP send buffer')
+        if private:
+            if not self.tail.valid(request):
+                await ws.close(code=1008)
+                return ws
+            self.tail.active.add(ws)
         # Do not show unauthenticated sockets as active controllers or let idle PIN
         # guessing connections veto sleep-prevention and shutdown warnings.
         paired = False
@@ -1357,7 +1458,7 @@ class HostServer:
         stream_state = {
             'screens': self.screens(),
             'active_screen': 0,
-            'frame_rate': 90,
+            'frame_rate': 60 if private else 90,
             'quality': 80,
             'resolution': 1440,
             'codec': 'jpeg',
@@ -1366,26 +1467,146 @@ class HostServer:
         # A single sender serialises every outgoing frame/message so the streaming loop
         # and the message loop never interleave two concurrent WebSocket writes.
         out_q = asyncio.Queue(maxsize=4)
+        wan_profile = None
+        last_report = 0.0
+
+        def relay():
+            return self.tail.view(self.port)['route'] == 'relay'
+
         stream_stop = threading.Event()
         stream_stop.set()
         stream_task = None
         avc_available = False
+        udp=None
+        try_udp=use_hevc=modern_video=False
+        udp_blocked=hevc_blocked=False
+
+        def drop_udp():
+            nonlocal udp
+            if udp is not None:
+                udp.close();udp=None
+                flow.pending.clear();flow.inflight=0;flow.reset_stream()
 
         async def stop_stream():
             nonlocal stream_task
+            self.linktest.rates.pop(ws,None)
             stream_stop.set()
             if stream_task is not None:
                 stream_task.cancel()
                 await asyncio.gather(stream_task, return_exceptions=True)
                 stream_task = None
+            drop_udp()
+
+        async def run_video(codec):
+            nonlocal stream_stop,last_report,udp,udp_blocked,use_hevc,hevc_blocked
+            attempts=0
+            retry_at=0.
+            negotiate=private and try_udp and codec==AVC_STREAM
+            while True:
+                if negotiate:
+                    from udpvideo import VideoPath
+                    negotiate=False;attempts+=1
+                    udp=VideoPath(request.remote,lambda: ws in self.clients and not ws.closed and self.tail.valid(request),flow)
+                    from meshhost import BRIDGE
+                    udp.bridge=request.get(BRIDGE)
+                    if not await udp.open(request.transport.get_extra_info('sockname')[0],out_q):
+                        LOG.info('WAN UDP unavailable; using TCP')
+                        udp_blocked=True;drop_udp();flow.restore_tcp_limit(relay())
+                        retry_at=time.monotonic()+8*attempts
+                    else:
+                        udp_blocked=False
+                        direct_profile=self.tail.view(self.port)['route']=='direct'
+                        flow.use_udp(not direct_profile);retry_at=0.
+                        if attempts>1 and flow.mode!=3:flow.budget=min(flow.budget,12)
+                flag = stream_stop
+                if not private or codec != AVC_STREAM:
+                    await stream_loop(flag, out_q)
+                    return
+                # Feedback is received on the input loop; never stall it for reconfiguration.
+                job = asyncio.create_task(stream_loop(flag, out_q))
+                try:
+                    while not job.done():
+                        done, _ = await asyncio.wait((job,), timeout=.5)
+                        if done:
+                            break
+                        now = time.monotonic()
+                        path = self.tail.view(self.port)['route']
+                        if udp and udp.stalled():
+                            LOG.warning('WAN UDP delivery stalled; switching to TCP')
+                            flag.set();udp_blocked=True;drop_udp();flow.restore_tcp_limit(relay())
+                            retry_at=now+6*attempts
+                            break
+                        if udp and direct_profile != (path=='direct') and now-flow.started>=2:
+                            direct_profile=path=='direct'
+                            flow.use_udp(not direct_profile)
+                            LOG.info('WAN changed path; reselect profile for %s',path)
+                            break
+                        if not udp and retry_at and attempts<3 and now>=retry_at and path=='direct':
+                            LOG.info('WAN retrying UDP with a new session ticket')
+                            flag.set();negotiate=True;flow.pending.clear();flow.inflight=0
+                            break
+                        if udp and udp.resync and now-flow.started>1.5:
+                            LOG.info('WAN repeated picture loss; restart on a fresh IDR')
+                            flow.budget=max(.45,round(flow.budget*.8,2));flow.emergency=True
+                            break
+                        if not udp and retry_at and attempts<3 and path=='direct' and flow.age()>2.0:
+                            LOG.info('WAN both paths stalled; bringing forward UDP negotiation')
+                            flag.set();negotiate=True;flow.pending.clear();flow.inflight=0
+                            break
+                        if not udp and flow.age()>2.5 and now-flow.started>2.5:
+                            LOG.warning('WAN TCP window stalled; requesting a fresh keyframe')
+                            flow.pending.clear();flow.inflight=0;flow.wait_idr=True
+                            flow.started=now
+                        mbps, ack_fps = flow.rate_stats()
+                        encoded,sent=flow.rates()
+                        rx=flow.received if flow.received and now-flow.received[0]<3 else None
+                        if ws in self.linktest.devices:
+                            self.linktest.rates[ws] = dict(target=flow.budget, mbps=round(mbps,2),
+                                encoded=encoded,sent=sent,rx=rx[1] if rx else None,rxFps=rx[2] if rx else None,
+                                mode=flow.mode,directUdp=bool(udp and path=='direct'),
+                                fps=round(ack_fps,1),ack=round(flow.rtt*1000) if flow.rtt and flow.delivery else None,
+                                measured=flow.measurement is not None, skipped=flow.dropped,
+                                transport='UDP' if udp else 'TCP',codec='H.265' if use_hevc else 'H.264')
+                        if now - last_report >= 10:
+                            last_report = now
+                            LOG.info('WAN route=%s budget=%.2f Mbps encoded=%.2f sent=%.2f rx=%s rx_fps=%s ack_fps=%.1f ack=%d ms pending=%d bytes skipped=%d',
+                                     path,flow.budget,encoded,sent,rx[1] if rx else None,rx[2] if rx else None,ack_fps,
+                                     int((flow.rtt or 0)*1000),flow.inflight,flow.dropped)
+                        if flow.adapt(path=='relay',path_known=path in ('direct','relay')):
+                            LOG.info('WAN feedback: restart encoder at %.1f Mbps', flow.budget)
+                            break
+                    if job.done():
+                        result=await job
+                        if result!='retry-avc':return
+                        LOG.warning('WAN HEVC unavailable; retrying H.264')
+                        use_hevc=False;hevc_blocked=True;flow.reset_stream()
+                finally:
+                    flag.set()
+                    job.cancel()
+                    await asyncio.gather(job, return_exceptions=True)
+                stream_stop = threading.Event()
 
         async def start_stream(codec):
-            nonlocal stream_task, stream_stop
+            nonlocal stream_task, stream_stop, wan_profile
             await stop_stream()
             stream_state['codec'] = codec
+            if private:
+                if flow.measurement:
+                    current_route = self.tail.view(self.port)['route']
+                    if current_route != flow.measurement[1]:
+                        flow.measurement = None
+                        wan_profile = None
+                    elif flow.measured_cap(relay()) is None:
+                        flow.emergency = flow.budget < flow.floor
+                        flow.probe_after = time.monotonic() + 8
+                if wan_profile != stream_state['quality']:
+                    wan_profile = stream_state['quality']
+                    flow.setup(wan_profile, relay())
+                else:
+                    flow.reset_stream()
             # A cancelled capture or pipe reader must never join a subsequent stream.
             stream_stop = threading.Event()
-            stream_task = asyncio.create_task(stream_loop(stream_stop, out_q))
+            stream_task = asyncio.create_task(run_video(codec))
 
         def enqueue(item) -> None:
             try:
@@ -1399,7 +1620,26 @@ class HostServer:
                 if item is None:
                     break
                 try:
-                    if isinstance(item, dict):
+                    if isinstance(item, Picture):
+                        if item.generation is not stream_stop or item.generation.is_set() or not flow.accept(item):
+                            continue
+                        if flow.measurement is not None and not item.jpeg:
+                            delay = flow.pace(len(item.data))
+                            if delay > .001:
+                                await asyncio.sleep(delay)
+                                if item.generation is not stream_stop or item.generation.is_set():
+                                    continue
+                        marker = flow.sent(len(item.data))
+                        await ws.send_bytes(item.data)
+                        if not item.jpeg:flow.transmitted.append((time.monotonic(),len(item.data)))
+                        # 1.0.34 replies to a WebSocket ping immediately after reading the
+                        # preceding complete frame. This measures transport, not rendering.
+                        await ws.ping(marker)
+                    elif isinstance(item, tuple):
+                        flag, config = item
+                        if flag is stream_stop and not flag.is_set():
+                            await ws.send_json(config)
+                    elif isinstance(item, dict):
                         await ws.send_json(item)
                     else:
                         await ws.send_bytes(item)
@@ -1410,6 +1650,22 @@ class HostServer:
 
         async def stream_loop(stream_stop, send_queue):
             encoders = []
+            rate = int(stream_state['frame_rate'])
+            jpeg_res, jpeg_quality = int(stream_state['resolution']), int(stream_state['quality'])
+            if private:
+                ceiling=90 if udp and not relay() and flow.budget>=8 else 60
+                rate = min(rate, ceiling if stream_state['codec'] == AVC_STREAM else 12)
+                jpeg_res, jpeg_quality = 960, min(jpeg_quality, 55)
+            generation = stream_stop
+            hevc=bool(private and use_hevc and stream_state['codec']==AVC_STREAM)
+            via_relay = private and relay()
+            target_bps = int(flow.budget * 1_000_000) if private else 55_000_000
+            if private and stream_state['codec'] == AVC_STREAM:
+                LOG.info('WAN stream route=%s target=%.2f Mbps fps=%d codec=%s transport=%s',
+                         self.tail.view(self.port)['route'],flow.budget,rate,'HEVC' if hevc else 'AVC','UDP' if udp else 'TCP')
+
+            def jpeg_packet(data):
+                return Picture(generation, time.monotonic(), data, False, True) if private else data
             use_wgc = wg_backend_available()
             if use_wgc:
                 # dxcam's WGC camera must be created and grabbed on the same thread
@@ -1437,7 +1693,7 @@ class HostServer:
                     def grab_loop():
                         nonlocal cam, cam_idx
                         last_grab = next_grab = 0.0
-                        interval = 1.0 / int(stream_state['frame_rate'])
+                        interval = 1.0 / rate
                         try:
                             while not stream_stop.is_set():
                                 # Pace *before* copying the desktop. A slow JPEG or network
@@ -1498,17 +1754,32 @@ class HostServer:
                             return False
 
                         def forward_video(enc):
+                            gap = False
                             for config, picture in enc.packets():
+                                if stream_stop.is_set():
+                                    return
                                 if config:
                                     sps, pps = config
-                                    if not publish({'t': 'video', 'codec': AVC_STREAM, 'pipeline': enc.pipeline,
+                                    if not publish({'t': 'video', 'codec': 'hevc-au1' if hevc else AVC_STREAM, 'pipeline': enc.pipeline,
                                                     'width': enc.width, 'height': enc.height,
                                                     'sps': base64.b64encode(sps).decode('ascii'),
                                                     'pps': base64.b64encode(pps).decode('ascii')}):
                                         return
-                                    LOG.info('AVC first IDR %dx%d, %d bytes, path=%s, target=%s',
-                                             enc.width, enc.height, len(picture), enc.pipeline, fps)
-                                if not publish(picture):
+                                    LOG.info('%s first IDR %dx%d, %d bytes, path=%s, target=%s',
+                                             'HEVC' if hevc else 'AVC',enc.width,enc.height,len(picture),enc.pipeline,fps)
+                                if private:
+                                    # Drain the encoder even if TCP is blocked. After any loss,
+                                    # never forward a dependent slice until a complete IDR.
+                                    flow.encoded.append((time.monotonic(),len(picture)))
+                                    key = hevc_key(picture) if hevc else is_idr(picture)
+                                    if gap and not key:
+                                        continue
+                                    try:
+                                        out_q.put_nowait(Picture(generation, time.monotonic(), picture, key, False))
+                                        gap = False
+                                    except _queue.Full:
+                                        gap = True
+                                elif not publish(picture):
                                     return
                             if not stream_stop.is_set():
                                 raise EOFError('AVC encoder exited')
@@ -1525,8 +1796,12 @@ class HostServer:
 
                         try:
                             import cv2
-                            fps = int(stream_state['frame_rate'])
+                            fps = rate
                             res = int(stream_state['resolution'])
+                            # Preserve the chosen resolution on direct links. Only
+                            # downscale at a measured bottleneck or sustained severe stalls.
+                            if private and target_bps <= 3_000_000 and (via_relay or flow.measurement or flow.emergency):
+                                res = 1080
                             idx = int(stream_state['active_screen'])
                             quality = int(stream_state['quality'])
                             monitor = stream_state['screens'][idx]
@@ -1536,14 +1811,15 @@ class HostServer:
                                 w, h = avc_dimensions(*native, res)
                                 try:
                                     # One preview only; subsequent native frames stay in D3D11.
-                                    preview = capture_gdi(monitor, quality, min(res or 1440, 1440))
-                                    if not publish(preview):
-                                        return
+                                    if not private:
+                                        preview = capture_gdi(monitor, quality, min(res or 1440, 1440))
+                                        if not publish(preview):
+                                            return
                                 except Exception as exc:
                                     LOG.info('Initial preview unavailable: %s', exc)
                                 try:
-                                    encoder = H264Encoder(w, h, fps=fps, output_idx=output,
-                                                          resize=(w, h) != native, quality=quality)
+                                    encoder = H264Encoder(w, h, fps=fps, bitrate=target_bps, output_idx=output,
+                                                          resize=(w, h) != native, quality=quality, hevc=hevc, remote=private)
                                     encoders.append(encoder)
                                     if stream_stop.is_set():
                                         return
@@ -1577,9 +1853,9 @@ class HostServer:
                                     frame = cv2.resize(frame, (w, h), interpolation=cv2.INTER_LINEAR)
                                 if encoder is None:
                                     # First show an independent JPEG while the decoder warms up.
-                                    if not publish(wg_encode_jpeg(frame, int(stream_state['quality']), 0)):
+                                    if not private and not publish(wg_encode_jpeg(frame, int(stream_state['quality']), 0)):
                                         break
-                                    encoder = H264Encoder(w, h, fps=fps, quality=quality)
+                                    encoder = H264Encoder(w, h, fps=fps, bitrate=target_bps, quality=quality, hevc=hevc, remote=private)
                                     encoders.append(encoder)
                                     reader_thread = _threading.Thread(target=read_video, args=(encoder,),
                                                                       name='lanloom-avc-read', daemon=True)
@@ -1611,7 +1887,7 @@ class HostServer:
                                 continue
                             try:
                                 jpeg = wg_encode_jpeg(
-                                    frame, int(stream_state['quality']), int(stream_state['resolution']))
+                                    frame, jpeg_quality, jpeg_res)
                                 if jpeg:
                                     try:
                                         out_q.put_nowait(jpeg)
@@ -1636,15 +1912,28 @@ class HostServer:
                         if isinstance(item, dict) and 'err' in item:
                             LOG.warning('Capture pipeline stopped: %s', item['err'][:180])
                             if stream_state['codec'] == AVC_STREAM:
+                                if hevc:return 'retry-avc'
                                 await send_queue.put({'t': 'error', 'code': 'CAPTURE',
                                                       'message': 'AVC unavailable'})
                                 return
                             # The compatibility stream can still use GDI if DDA is unavailable.
                             break
                         if stream_state['codec'] == AVC_STREAM:
-                            await send_queue.put(item)
+                            if private and udp is not None:
+                                # Only small setup messages share the reliable control lane.
+                                path=udp
+                                if isinstance(item,dict):
+                                    path.reset();item['udpEpoch']=path.epoch
+                                    await send_queue.put((generation,item))
+                                    try:await asyncio.wait_for(path.configured.wait(),.9)
+                                    except asyncio.TimeoutError:path.failed=True
+                                elif not path.failed and flow.accept(item):
+                                    await path.send(item)
+                            else:
+                                if private and isinstance(item, dict):item = (generation, item)
+                                await send_queue.put(item)
                         else:
-                            enqueue(item)
+                            enqueue(jpeg_packet(item))
                 finally:
                     stream_stop.set()
                     try:
@@ -1662,7 +1951,7 @@ class HostServer:
 
             # Fallback: open the GDI handle on the actual capture worker.
             try:
-                interval = 1 / max(1, min(int(stream_state['frame_rate']), 120))
+                interval = 1 / max(1, min(rate, 120))
                 next_due = 0.0
                 while not stream_stop.is_set():
                     loop = asyncio.get_running_loop()
@@ -1678,7 +1967,7 @@ class HostServer:
                         continue
                     try:
                         jpeg = await asyncio.to_thread(
-                            capture_gdi, monitor, int(stream_state['quality']), int(stream_state['resolution']))
+                            capture_gdi, monitor, jpeg_quality, jpeg_res)
                     except Exception as exc:
                         if not stream_stop.is_set():
                             enqueue({'t': 'error', 'code': 'CAPTURE',
@@ -1686,7 +1975,7 @@ class HostServer:
                         await asyncio.sleep(0.2)
                         continue
                     if jpeg and not stream_stop.is_set():
-                        enqueue(jpeg)
+                        enqueue(jpeg_packet(jpeg))
                     next_due = asyncio.get_running_loop().time() + interval
             except asyncio.CancelledError:
                 pass
@@ -1696,6 +1985,14 @@ class HostServer:
         sender_task = asyncio.create_task(sender())
         try:
             async for msg in ws:
+                if private and not self.tail.valid(request):
+                    break
+                if private and msg.type == WSMsgType.PONG:
+                    flow.pong(msg.data)
+                    continue
+                if private and msg.type == WSMsgType.PING:
+                    await ws.pong(msg.data)
+                    continue
                 if msg.type != WSMsgType.TEXT:
                     if msg.type == WSMsgType.ERROR:
                         break
@@ -1722,13 +2019,62 @@ class HostServer:
                         stream_state['screens'] = self.screens()
                         # Old controllers only understand arbitrary byte chunks; keep them on JPEG.
                         avc_available = wg_backend_available() and await asyncio.to_thread(h264_available)
-                        enqueue({'t': 'paired', 'version': VERSION, 'screens': stream_state['screens'],
+                        modern_video=private and data.get('videoPath')==1
+                        if data.get('netTest') == 1:
+                            self.linktest.add(ws, request, out_q,
+                                lambda: self.tail.view(self.port)['route'] if private else 'lan',
+                                lambda: ws in self.clients and (not private or self.tail.valid(request)))
+                        enqueue({'t': 'paired', 'version': VERSION, 'netTest': 1, 'wanRate':modern_video, 'screens': stream_state['screens'],
                                  'device_name': self.device_name, 'device_id': self.settings.device_id,
                                  'codecs': [AVC_STREAM, 'jpeg'] if avc_available else ['jpeg']})
                     else:
                         enqueue({'t': 'error', 'code': 'PIN', 'message': 'PIN 不正确 / Incorrect PIN'})
                 elif not paired:
                     enqueue({'t': 'error', 'code': 'PAIR', 'message': '请先配对 / Pair first'})
+                elif action == 'net' and ws in self.linktest.devices:
+                    test = self.linktest
+                    op = data.get('op')
+                    ticket = data.get('id')
+                    if op == 'start':
+                        try:
+                            test.start(test.devices[ws][0])
+                        except ValueError:
+                            enqueue({'t':'net','phase':'busy'})
+                    elif test.owner is ws and type(ticket) is int and ticket == test.serial:
+                        if op == 'cancel':
+                            test.finish('cancelled')
+                        elif op == 'ready' and test.phase == 'prepare':
+                            await stop_stream()
+                            await test.ready(ws, ticket)
+                        elif op == 'result' and test.phase in ('udp','down','up') and isinstance(data.get('result'),dict):
+                            if private:
+                                await self.tail.refresh()
+                                if test.owner is not ws or test.serial != ticket or not self.tail.valid(request):
+                                    continue
+                            test.complete(data['result'])
+                            r = test.result
+                            valid_path=private and r['route']==r['initial']==self.tail.view(self.port)['route']
+                            applied=valid_path and test.down_bytes>=65536 and flow.measure(r,stream_state['quality'])
+                            r['videoTransport']='TCP'
+                            if valid_path and try_udp and r['route']=='direct' and r.get('udpRate'):
+                                if not applied:flow.tcp_measurement=None
+                                flow.quality=stream_state['quality']
+                                if flow.udp_capacity(r):
+                                    applied=True;udp_blocked=False;r['videoTransport']='UDP'
+                            if applied:
+                                wan_profile = stream_state['quality']
+                                r['target'] = flow.budget
+                            LOG.info('Link comparison multi=%s Mbps udp=%s Mbps offered=%s Mbps late_or_missing=%s%%',
+                                     r['multi'],r['udpRate'],r['offered'],r['burstLoss'])
+                            LOG.info('Link test route=%s video=%s Mbps reverse=%s Mbps idle=%s ms loaded=%s ms jitter=%s ms loss=%s target=%s',
+                                     r['route'],r['down'],r['up'],r['rtt'],r['loaded'],r['jitter'],r['loss'],r.get('target'))
+                elif modern_video and action=='rxVideo' and stream_task and stream_state['codec']==AVC_STREAM:
+                    size,count,duration=data.get('bytes'),data.get('frames'),data.get('ms')
+                    if (data.get('udp') is bool(udp) and all(type(v) is int for v in (size,count,duration))
+                            and 1<=size<=100_000_000 and 1<=count<=600 and 500<=duration<=3500):
+                        flow.received=(time.monotonic(),round(size*.008/duration,2),round(count*1000/duration,1))
+                elif private and action == 'rtt' and type(data.get('n')) is int:
+                    enqueue({'t': 'rtt', 'n': data['n'], 'route': self.tail.view(self.port)['route']})
                 elif action == 'screen':
                     requested_screen = int(data.get('index', 0))
                     screens = self.screens()
@@ -1746,10 +2092,16 @@ class HostServer:
                         if restart_avc:
                             await start_stream(AVC_STREAM)
                 elif action == 'stream':
+                    if data.get('on') and self.linktest.owner is ws and self.linktest.phase != 'prepare':
+                        continue
                     if data.get('on'):
                         stream_state['screens'] = self.screens()
                         codec = AVC_STREAM if data.get('codec') == AVC_STREAM and avc_available else 'jpeg'
-                        if stream_task is None or stream_task.done() or codec != stream_state['codec']:
+                        next_udp=private and codec==AVC_STREAM and data.get('udpVideo')==1
+                        next_hevc=private and codec==AVC_STREAM and not hevc_blocked and data.get('hevc') is True
+                        if (stream_task is None or stream_task.done() or codec != stream_state['codec']
+                                or next_udp!=try_udp or next_hevc!=use_hevc):
+                            try_udp,use_hevc=next_udp,next_hevc
                             await start_stream(codec)
                     else:
                         await stop_stream()
@@ -1768,14 +2120,17 @@ class HostServer:
                         enqueue({'t': 'error', 'code': 'CAPTURE', 'message': f'屏幕采集失败 / Screen capture failed: {str(exc)[:140]}'})
                 elif action == 'settings':
                     previous = (stream_state['frame_rate'], stream_state['resolution'], stream_state['quality'])
-                    stream_state['frame_rate'] = int(max(10, min(120, int(data.get('fps', 90)))))
+                    rate_changed=modern_video and flow.configure(data.get('wanMode',0),data.get('wanMbps',15))
+                    if rate_changed:wan_profile=None
+                    fps_limit=(90 if modern_video else 60) if private else 120
+                    stream_state['frame_rate'] = int(max(10,min(fps_limit,int(data.get('fps',90)))))
                     resolution = int(data.get('resolution', 1440))
                     stream_state['resolution'] = resolution if resolution in (0, 1080, 1440, 2160) else 1440
                     stream_state['quality'] = int(max(35, min(90, int(data.get('quality', 80)))))
                     enqueue({'t': 'settings', 'fps': stream_state['frame_rate'],
                              'resolution': stream_state['resolution']})
                     current = (stream_state['frame_rate'], stream_state['resolution'], stream_state['quality'])
-                    if stream_task is not None and previous != current:
+                    if stream_task is not None and (previous != current or rate_changed):
                         await start_stream(stream_state['codec'])
                 elif action == 'mouse':
                     try:
@@ -1825,10 +2180,12 @@ class HostServer:
                     except Exception as exc:
                         enqueue({'t': 'error', 'code': 'INPUT', 'message': str(exc)[:140]})
         finally:
+            self.linktest.remove(ws)
             await stop_stream()
             sender_task.cancel()
             await asyncio.gather(sender_task, return_exceptions=True)
             self.clients.discard(ws)
+            self.tail.active.discard(ws)
             try:
                 for btn in (mouse.Button.left, mouse.Button.right, mouse.Button.middle):
                     m.release(btn)

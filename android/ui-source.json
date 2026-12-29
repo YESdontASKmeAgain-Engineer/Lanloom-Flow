@@ -2,11 +2,13 @@
   "style": {
     "accent": "#245FC4", "radius": 26, "glassAlpha": 76, "blur": 2,
     "labelSp": 14, "phoneDp": 48, "tabletDp": 54, "gapDp": 10,
-    "idleSeconds": 4, "idleAlpha": 42, "smartTolerance": 8, "qualityDefault": 80
+    "idleSeconds": 4, "idleAlpha": 42, "smartTolerance": 8, "qualityDefault": 80,
+    "panels": {"radius": 25, "padding": 20, "text": 15, "gap": 28, "columns": 680,
+               "meshWidth": 468, "settingsWidth": 840, "darkAccent": "#A5BAFF", "lightAccent": "#304FBD"}
   },
   "tools": {"order": ["left", "right", "file"], "showStats": true, "menuIcon": "☰", "closeIcon": "✕", "backIcon": "←"},
   "labels": {
-    "zh": {"btnLeft": "左键", "btnRight": "右键", "file": "文件", "settings": "设置", "hintTouch": "拖动切屏或菜单可移动，拖到边缘收起"},
-    "en": {"btnLeft": "Left", "btnRight": "Right", "file": "File", "settings": "Settings", "hintTouch": "Drag Switch or Menu to move. Drag to an edge to tuck away."}
+    "zh": {"meshTitle":"启用内置组网","meshSelect":"选择电脑","settingsTitle":"画面偏好","btnLeft": "左键", "btnRight": "右键", "file": "文件", "settings": "设置", "hintTouch": "拖动切屏或菜单可移动，拖到边缘收起"},
+    "en": {"meshTitle":"Connect with Tailscale","meshSelect":"Choose a PC","settingsTitle":"Screen preferences","btnLeft": "Left", "btnRight": "Right", "file": "File", "settings": "Settings", "hintTouch": "Drag Switch or Menu to move. Drag to an edge to tuck away."}
   }
 }

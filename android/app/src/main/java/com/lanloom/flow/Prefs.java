@@ -51,6 +51,10 @@ public final class Prefs {
         sp.edit().putInt("fps", value).apply();
     }
 
+    int wanMode(){return Math.max(0,Math.min(3,sp.getInt("wan_mode",0)));}
+    int wanTarget(){return Math.max(5,Math.min(80,sp.getInt("wan_mbps",15)));}
+    void setWan(int mode,int target){sp.edit().putInt("wan_mode",mode).putInt("wan_mbps",target).apply();}
+
     public int getQuality() {
         return Math.max(35, Math.min(90, sp.getInt("quality", UiBundle.current.qualityDefault)));
     }

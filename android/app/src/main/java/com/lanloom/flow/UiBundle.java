@@ -19,6 +19,11 @@ final class UiBundle {
     int revision, accent=0x245fc4, radius=26, glassAlpha=76, blur=2, labelSp=14, phoneDp=48, tabletDp=54,
             gapDp=10, idleSeconds=4, idleAlpha=42, smartTolerance=8, qualityDefault=80;
     boolean showStats=true;
+    int panelRadius=25,panelPadding=20,panelText=15,panelGap=28,panelColumns=680,meshWidth=468,settingsWidth=840;
+    int panelDark=0xFFA5BAFF,panelLight=0xFF304FBD;
+    private static int color(JSONObject o,String name)throws Exception{
+        String hex=o.getString(name);check(hex.matches("#[0-9a-fA-F]{6}"));return 0xFF000000|Integer.parseInt(hex.substring(1),16);
+    }
     String menuIcon="☰", closeIcon="✕", backIcon="←";
     String[] order={"left","right","file"};
     private JSONObject labels;
@@ -47,7 +52,7 @@ final class UiBundle {
         return out.toString();
     }
     static final class NeedNewApp extends Exception { }
-    static JSONObject verified(JSONObject envelope, int code) throws Exception {
+    static JSONObject authenticated(JSONObject envelope) throws Exception {
         byte[] message=Base64.getDecoder().decode(envelope.getString("message"));
         byte[] signature=Base64.getDecoder().decode(envelope.getString("signature"));
         check(message.length<=2048 && signature.length<=80);
@@ -55,7 +60,10 @@ final class UiBundle {
         verifier.initVerify(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(
                 Base64.getDecoder().decode(UiTrust.PUBLIC_KEY))));
         verifier.update(message); check(verifier.verify(signature));
-        JSONObject manifest=new JSONObject(new String(message,StandardCharsets.UTF_8));
+        return new JSONObject(new String(message,StandardCharsets.UTF_8));
+    }
+    static JSONObject verified(JSONObject envelope, int code) throws Exception {
+        JSONObject manifest=authenticated(envelope);
         check("com.lanloom.flow.ui".equals(manifest.getString("app")));
         if (number(manifest,"minimum",33,Integer.MAX_VALUE)>code || manifest.getInt("format")!=1) throw new NeedNewApp();
         number(manifest,"revision",1,Integer.MAX_VALUE);
@@ -72,7 +80,14 @@ final class UiBundle {
             parts.put(name,new JSONObject(new String(data,StandardCharsets.UTF_8)));
         }
         UiBundle ui=new UiBundle(); ui.revision=m.getInt("revision");
-        JSONObject s=parts.getJSONObject("style"); check(s.length()==12);
+        JSONObject s=parts.getJSONObject("style");check(s.length()==(s.has("panels")?13:12));
+        if(s.has("panels")){
+            JSONObject p=s.getJSONObject("panels");check(p.length()==9);
+            ui.panelRadius=number(p,"radius",14,32);ui.panelPadding=number(p,"padding",14,24);
+            ui.panelText=number(p,"text",14,17);ui.panelGap=number(p,"gap",16,36);
+            ui.panelColumns=number(p,"columns",660,820);ui.meshWidth=number(p,"meshWidth",390,560);
+            ui.settingsWidth=number(p,"settingsWidth",740,960);ui.panelDark=color(p,"darkAccent");ui.panelLight=color(p,"lightAccent");
+        }
         String hex=s.getString("accent"); check(hex.matches("#[0-9A-Fa-f]{6}"));
         ui.accent=Integer.parseInt(hex.substring(1),16);
         ui.radius=number(s,"radius",10,34);ui.glassAlpha=number(s,"glassAlpha",65,95);
@@ -91,8 +106,8 @@ final class UiBundle {
         for(String language:new String[]{"zh","en"}) {
             JSONObject table=ui.labels.getJSONObject(language);
             for(Iterator<String> it=table.keys(); it.hasNext();) {
-                String k=it.next(); check(Arrays.asList("btnLeft","btnRight","file","settings","hintTouch","subtitle","resLabel","fpsLabel","qualityLabel").contains(k));
-                label(table,k,k.equals("hintTouch")||k.equals("subtitle") ? 120 : 16);
+                String k=it.next(); check(Arrays.asList("btnLeft","btnRight","file","settings","hintTouch","subtitle","resLabel","fpsLabel","qualityLabel","meshTitle","meshIntro","meshSelect","settingsTitle","displayMode","dockHelp","leftTools","smartHelp","fitHelp","stretchHelp","cropHelp").contains(k));
+                label(table,k,k.equals("hintTouch")||k.equals("subtitle")||k.endsWith("Help")||k.equals("meshIntro") ? 150 : k.equals("leftTools")||k.endsWith("Title")||k.equals("meshSelect")||k.equals("displayMode")?40:16);
             }
         }
         return ui;

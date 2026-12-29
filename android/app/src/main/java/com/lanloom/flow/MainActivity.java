@@ -2,7 +2,6 @@ package com.lanloom.flow;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -25,7 +24,6 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.graphics.SurfaceTexture;
 import android.view.TextureView;
-import android.widget.CheckBox;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -35,7 +33,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -50,6 +47,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -71,8 +69,8 @@ public class MainActivity extends Activity implements RemoteView.Host {
 
     // Keep in sync with android/build_apk.py (VERSION_CODE / VERSION_NAME) and host.py
     // (APK_VERSION / ANDROID_VERSION_CODE) when the app changes.
-    private static final int APP_VERSION_CODE = 34;
-    private static final String APP_VERSION_NAME = "1.0.33";
+    private static final int APP_VERSION_CODE = 42;
+    private static final String APP_VERSION_NAME = "1.0.41";
 
     private Prefs prefs;
     private Handler main;
@@ -83,8 +81,21 @@ public class MainActivity extends Activity implements RemoteView.Host {
     private boolean remoteVisible = false;
     private boolean menuOpen = false;
     private boolean uploading = false;
-    private boolean updateDownloading = false;
+    private boolean updateDownloading,updateChecking,checkingManual,installPending,installVerifying;
+    private static final int REQ_INSTALL_SOURCE=4113;
+    private Updater.Latest readyUpdate;
+    private FlowPanel updatePanel;
+    private String lastCheckAddress="";
+    private long lastCheckAt;
+    private final Runnable backgroundCheck=()->checkUpdates(false);
     private boolean settingsOpen = false;
+    private LinkMeter meter;
+    private AlertDialog meterDialog;
+    private TextView meterText;
+    private int meterId;
+    private boolean meterPaused, resumeAfterMeter;
+    private String meterLast = "";
+    private final Runnable meterTimeout = () -> cancelMeter(true);
     private boolean screenPending;
     private boolean recoveringScreen;
     private boolean awaitingFrame = false;
@@ -125,7 +136,126 @@ public class MainActivity extends Activity implements RemoteView.Host {
     private TextView heroSubtitle;
     private LinearLayout connectCard;
     private TextView connectLabel;
-    private TextView discoverBtn;
+    private TextView discoverBtn,meshBtn;
+    private boolean meshBusy;
+    private final Runnable meshLoss=()->runOnUiThread(()->{
+        if(isDestroyed()||isFinishing()||!Mesh.interrupted)return;
+        if((connected||connecting)&&isTailSession())handleSocketClosed("M08");
+        meshBusy=false;meshLabel();
+        getSharedPreferences("mesh-pref",0).edit().putBoolean("enabled",false).apply();
+        setConnectMsgRaw("内置组网已退出，可重新启用 / Mesh stopped · M08",1);
+    });
+    private final Runnable refreshMesh=()->{if(this.foreground&&Mesh.enabled&&!meshBusy&&!connected)meshAction("status");};
+    private void meshLabel(){
+        if(meshBtn==null)return;boolean en="en".equals(lang);
+        String state=Mesh.state.optString("BackendState","");
+        String label=!Mesh.enabled?(en?"Built-in network · Sign in":"内置组网 · 登录 / 选择电脑"):
+             Mesh.state.has("login")?(en?"Continue sign-in in browser":"继续在浏览器登录"):
+             "Running".equals(state)?(en?"Built-in online · Select PC":"内置组网已连接 · 选择电脑"):
+             (en?"Built-in network · ":"内置组网 · ")+state;
+        meshBtn.setText(meshBusy?(en?"Connecting…":"正在连接内置网络…"):label);
+        meshBtn.setEnabled(!meshBusy&&!connecting&&!connected);
+    }
+    private FlowPanel meshPanel, preferencePanel;
+    private void presentMesh(FlowPanel p){
+        if(isFinishing()||isDestroyed())return;
+        main.removeCallbacks(refreshMesh);meshPanel=p;
+        p.setOnDismissListener(d->{if(meshPanel==p){meshPanel=null;
+            if(foreground&&!isDestroyed()&&!isFinishing()&&Mesh.enabled&&!meshBusy&&!connected)main.postDelayed(refreshMesh,2500);}});p.show();
+    }
+    private void showMesh(){
+        if(meshBusy||connecting||connected||isFinishing()||isDestroyed()||(meshPanel!=null&&meshPanel.isShowing()))return;
+        boolean en="en".equals(lang);
+        if(!Mesh.enabled){
+            FlowPanel p=new FlowPanel(this,dark,468,tr("meshTitle"),true);
+            p.add(p.body,p.text(tr("meshIntro"),16,p.ink,false),4);
+            p.detail(en?"Sign in once in your browser":"首次在浏览器登录",en?"Use the same account as your PC. This device will appear as lanloom-mobile.":"使用与电脑相同的账号，授权后本机将显示为 lanloom-mobile。",6);
+            p.detail(en?"Only for Lanloom Flow":"仅用于 Lanloom Flow",en?"Other apps keep their network settings. Your system VPN stays unchanged.":"不接管系统 VPN，也不改变其他应用的网络。",7);
+            p.actions(tr("cancel"),en?"Enable":"启用组网",()->meshAction("start"));presentMesh(p);return;
+        }
+        JSONObject snapshot=Mesh.state,peers=snapshot.optJSONObject("Peer");String login=snapshot.optString("login","");
+        boolean running="Running".equals(snapshot.optString("BackendState"));
+        FlowPanel p=new FlowPanel(this,dark,496,running?tr("meshSelect"):(en?"Built-in network":"内置组网"),true);
+        p.add(p.body,p.text(!login.isEmpty()?(en?"Sign in with the Tailscale account used on your PC.":"请用电脑端的 Tailscale 账号登录。"):
+            running?(en?"For built-in mode, choose lanloom-pc. On the PC, allow lanloom-mobile.":"内置模式请选择 lanloom-pc，并在电脑端允许 lanloom-mobile。"):
+            (en?"Waiting for Tailscale. Refresh in a moment.":"正在连接 Tailscale，请稍后刷新。"),15,p.sub,false),2);
+        List<String> ips=new ArrayList<>();
+        if(peers!=null){java.util.Iterator<String> it=peers.keys();while(it.hasNext()){
+            String ip=it.next();JSONObject peer=peers.optJSONObject(ip);
+            if(peer!=null&&LanClient.tailAddress(ip)&&!peer.optString("ID").isEmpty())ips.add(ip);
+        }}
+        ips.sort((x,y)->Integer.compare(meshRank(peers.optJSONObject(x)),meshRank(peers.optJSONObject(y))));
+        for(String ip:ips){
+            JSONObject peer=peers.optJSONObject(ip);String id=peer.optString("ID"),name=peer.optString("HostName",ip);
+            boolean online=peer.optBoolean("Online"),preferred=meshRank(peer)<2;
+            LinearLayout entry=p.row(),copy=p.column();int pad=p.dp(14);entry.setPadding(pad,p.dp(12),pad,p.dp(12));
+            entry.setBackground(p.feedback(preferred?p.highlight:p.tile,preferred?p.accent:p.line,15,false));p.press(entry);
+            p.add(copy,p.text(name,16,p.ink,true),0);p.add(copy,p.text(ip,14,p.sub,false),4);p.beside(entry,copy,0);
+            String status=online?(en?"Online":"在线"):(en?"Offline":"离线");
+            TextView state=p.text(status+"   ›",14,online?p.accent:p.sub,true);state.setPadding(p.dp(6),0,0,0);entry.addView(state);
+            entry.setContentDescription(name+", "+ip+", "+status);entry.setOnClickListener(v->{p.dismiss();meshSelect(ip,id,false);});p.add(p.body,entry,10);
+        }
+        if(running&&ips.isEmpty())p.add(p.body,p.text(en?"No devices found. Check both accounts, then refresh.":"暂未发现设备，请确认两端账号一致后刷新。",15,p.ink,true),18);
+        LinearLayout account=p.row();p.add(p.body,account,18);
+        p.beside(account,p.button(en?"Turn off, keep login":"关闭并保留登录",false,()->{p.dismiss();meshAction("stop");}),0);
+        TextView logout=p.button(en?"Sign out":"退出账号",false,()->{p.dismiss();
+            FlowPanel confirm=new FlowPanel(this,dark,416,en?"Sign out?":"退出内置账号？",true);
+            confirm.add(confirm.body,confirm.text(en?"This device will need to sign in again. Your PC stays signed in.":"下次跨网连接时，本机需要重新登录。电脑端不受影响。",16,confirm.sub,false),6);
+            confirm.actions(tr("cancel"),en?"Sign out":"确认退出",()->meshAction("logout"));presentMesh(confirm);
+        });logout.setTextColor(p.red);p.beside(account,logout,10);
+        if(!login.isEmpty())p.actions(tr("cancel"),en?"Browser sign-in":"浏览器登录",()->openMeshLogin(login));
+        else p.actions(tr("close"),en?"Refresh devices":"刷新设备",()->meshAction("refresh"));
+        presentMesh(p);
+    }
+    private static int meshRank(JSONObject peer){
+        return (peer.optString("HostName").toLowerCase(Locale.ROOT).startsWith("lanloom-pc")?0:2)+(peer.optBoolean("Online")?0:1);
+    }
+    private void openMeshLogin(String raw){
+        Uri u=Uri.parse(raw);if(!"https".equals(u.getScheme())||!("login.tailscale.com".equals(u.getAuthority())||"controlplane.tailscale.com".equals(u.getAuthority())))return;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception e){setConnectMsgRaw("请先安装浏览器 / Browser required",1);}
+    }
+    private void meshAction(String op){
+        if(meshBusy||isFinishing()||main==null)return;
+        meshBusy=true;meshLabel();main.removeCallbacks(refreshMesh);
+        Mesh.worker.execute(()->{
+            String error="";boolean off=op.equals("stop")||op.equals("logout");
+            android.content.SharedPreferences pref=getSharedPreferences("mesh-pref",0);
+            try{
+                if(op.equals("start"))pref.edit().putBoolean("enabled",false).commit();
+                if(off)Mesh.stop(op.equals("logout"));else Mesh.refresh(getApplicationContext(),op.equals("start"));
+                pref.edit().putBoolean("enabled",!off).apply();
+            }catch(Exception|LinkageError|AssertionError e){
+                if(!Mesh.enabled)pref.edit().putBoolean("enabled",false).apply();
+                String code=Mesh.diagnostic(e);
+                error=("en".equals(lang)?"Mesh unavailable. LAN still works. ":"内置组网暂不可用，仍可使用局域网。 ")+code;
+            }
+            final String failure=error;
+            main.post(()->{if(isDestroyed()||isFinishing())return;meshBusy=false;meshLabel();
+                if(!failure.isEmpty()){
+                    setConnectMsgRaw(failure,1);
+                    if(foreground&&!op.equals("status")&&!connected&&!connecting){
+                        new AlertDialog.Builder(this).setTitle("en".equals(lang)?"Network diagnostics":"内置组网诊断")
+                            .setMessage(failure).setPositiveButton(android.R.string.ok,null)
+                            .setNeutralButton(tr("copy"),(dialog,which)->{
+                                try{ClipboardManager cb=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                                    if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText("Lanloom mesh",APP_VERSION_NAME+" API "+android.os.Build.VERSION.SDK_INT+" "+failure));
+                                }catch(RuntimeException ignored){}
+                            }).show();
+                    }
+                }else if(foreground&&op.equals("refresh"))showMesh();
+                else if(foreground&&op.equals("start"))setConnectMsgRaw("en".equals(lang)?"Tap the network button to sign in or select a PC.":"请点上方组网按钮登录或选择电脑。",0);
+                if(foreground&&Mesh.enabled&&!connected)main.postDelayed(refreshMesh,"Running".equals(Mesh.state.optString("BackendState"))?8000:2500);
+            });
+        });
+    }
+    private void meshSelect(String ip,String id,boolean connect){
+        if(meshBusy)return;meshBusy=true;meshLabel();
+        Mesh.worker.execute(()->{
+            try{Mesh.select(ip,id);getSharedPreferences("mesh-pref",0).edit().putString("id",id).putString("ip",ip).apply();
+                main.post(()->{if(isDestroyed())return;meshBusy=false;meshLabel();hostInput.setText(ip+":8765");if(connect&&foreground)startConnect();});
+            }catch(Exception e){main.post(()->{if(isDestroyed())return;meshBusy=false;meshLabel();setConnectMsgRaw("请刷新并重新选择内置电脑 / Refresh and select PC",1);});}
+        });
+    }
     private TextView lastDevice;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
@@ -253,7 +383,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
             connecting = false;
             cleanupClient();
             connectBtn.setEnabled(true);
-            setConnectMsgKey("noServer", 1);
+            setConnectMsgKey(isTailSession() ? "tailTimeout" : "noServer", 1);
         }
     };
 
@@ -261,14 +391,34 @@ public class MainActivity extends Activity implements RemoteView.Host {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installCrashHandler();
+        final android.net.ConnectivityManager connectivity = (android.net.ConnectivityManager)
+                getApplicationContext().getSystemService(CONNECTIVITY_SERVICE);
+        LanClient.vpnCheck = (destination, source) -> {
+            try {
+                android.net.Network network = connectivity.getActiveNetwork();
+                android.net.NetworkCapabilities caps = connectivity.getNetworkCapabilities(network);
+                android.net.LinkProperties link = connectivity.getLinkProperties(network);
+                if (caps == null || link == null || !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) return false;
+                boolean local = false;
+                for (android.net.LinkAddress item : link.getLinkAddresses()) {
+                    String ip = item.getAddress().getHostAddress();
+                    if (LanClient.tailAddress(ip) && (source == null || source.equals(ip))) local = true;
+                }
+                if (!local) return false;
+                java.net.InetAddress address = java.net.InetAddress.getByName(destination);
+                for (android.net.RouteInfo route : link.getRoutes()) if (route.matches(address)) return true;
+            } catch (Exception ignored) { }
+            return false;
+        };
         prefs = new Prefs(this);
         lang = prefs.getLang();
         dark = prefs.isDark();
         // Show any previous crash report before inflating the layout, so a crash
         // during startup can still surface its stack trace on the next launch.
-        if (showCrashReportIfAny()) {
-            return;
-        }
+        // A previous crash report must not leave the activity half-initialized.
+        boolean previousCrash=showCrashReportIfAny();
+        if(previousCrash)getSharedPreferences("mesh-pref",0).edit().putBoolean("enabled",false).apply();
+        Mesh.onLoss=meshLoss;
         resolution = prefs.getResolution();
         fps = prefs.getFps();
         quality = prefs.getQuality();
@@ -302,6 +452,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         showConnectPanel();
         uiStore = new UiSync(getFilesDir(), APP_VERSION_CODE);
         renderUi(UiBundle.current);
+        restoreUpdate();
     }
 
     /** Keeps the stack trace of a fatal error so the next launch can show it to the user. */
@@ -379,6 +530,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         connectCard = findViewById(R.id.connectCard);
         connectLabel = findViewById(R.id.connectLabel);
         discoverBtn = findViewById(R.id.discoverBtn);
+        meshBtn=findViewById(R.id.meshBtn);meshBtn.setOnClickListener(v->showMesh());
         lastDevice = findViewById(R.id.lastDevice);
         discoverBtn.setOnClickListener(v -> showDiscovery());
         lastDevice.setOnClickListener(v -> chooseAddress(prefs.getHost(), prefs.lastDeviceId()));
@@ -695,6 +847,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         styleChip(themeBtn, false);
         styleChip(updateBtn, false);
         styleChip(discoverBtn, false);
+        styleChip(meshBtn,false);meshLabel();
         lastDevice.setTextColor(palette.ink);
         lastDevice.setBackground(Ui.roundStroke(this, palette.inputBg, 14f, palette.inputStroke, 1f));
         int recentPad = Ui.dp(this, 12);
@@ -737,7 +890,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         heroTitle.setText(tr("title"));
         heroSubtitle.setText(tr("subtitle"));
         connectLabel.setText(tr("connect"));
-        discoverBtn.setText(tr("findPc"));
+        discoverBtn.setText(tr("findPc"));meshLabel();
         refreshLastDevice();
         hostLabel.setText(tr("hostLabel"));
         hostInput.setHint(tr("hostHint"));
@@ -750,7 +903,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         settingsBtn.setText(tr("settings"));
         backBtn.setContentDescription(tr("leaveRemote"));
         menuFab.setContentDescription(tr(adaptive.tucked() ? "dockRestore" : menuOpen ? "menuHide" : "menuShow"));
-        updateBtn.setText(tr("update"));
+        updateLabel();
         btnLeft.setText(tr("btnLeft"));
         btnRight.setText(tr("btnRight"));
         btnFile.setText(tr("file"));
@@ -826,7 +979,9 @@ public class MainActivity extends Activity implements RemoteView.Host {
     // ---------------------------------------------------------------- panels
 
     private void showConnectPanel() {
+        meshLabel();
         remoteVisible = false;
+        if(uiStore!=null){main.removeCallbacks(periodicUi);scheduleUpdates(2000);}
         menuOpen = false;
         setFullscreenImmersive(false);
         remotePanel.setVisibility(View.GONE);
@@ -983,18 +1138,31 @@ public class MainActivity extends Activity implements RemoteView.Host {
     @Override protected void onStart() {
         super.onStart();
         foreground = true;
-        if (uiStore != null) syncUi(false);
+        if(main!=null&&!connected&&!connecting&&!Mesh.interrupted&&getSharedPreferences("mesh-pref",0).getBoolean("enabled",false))meshAction(Mesh.enabled?"status":"start");
+        if(resumeAfterMeter){resumeAfterMeter=false;if(connected && remoteVisible && client!=null)beginVideo();}
+        if (uiStore != null) {
+            if(initialUi){initialUi=false;uiUpdates.execute(()->{
+                try{UiBundle saved=uiStore.cached();if(saved.revision>0)main.post(()->applyUi(saved,false));}catch(Exception ignored){}
+            });}
+            if(connected)syncUi(false);else scheduleUpdates(1600);
+        }
     }
 
     @Override protected void onStop() {
         foreground = false;
-        if (main != null) main.removeCallbacks(periodicUi);
+        if(meterPaused) cancelMeter(false);
+        if (main != null) {main.removeCallbacks(periodicUi);main.removeCallbacks(backgroundCheck);}
         if (discoveryDialog != null) discoveryDialog.dismiss();
         stopDiscovery();
         super.onStop();
     }
 
     // ---------------------------------------------------------------- connect
+
+    private boolean isTailSession() {
+        String[] parsed = LanClient.parseAddress(pendingAddress);
+        return parsed != null && LanClient.tailAddress(parsed[0]);
+    }
 
     private void startConnect() {
         if (connecting || connected) {
@@ -1013,9 +1181,19 @@ public class MainActivity extends Activity implements RemoteView.Host {
             pinInput.requestFocus();
             return;
         }
+        if(LanClient.tailAddress(parsed[0]) && getSharedPreferences("mesh-pref",0).getBoolean("enabled",false)){
+            if(!Mesh.enabled||meshBusy){setConnectMsgRaw("请等待内置网络就绪 / Waiting for mesh",0);return;}
+            if(!Mesh.routes(parsed[0])){
+                android.content.SharedPreferences pref=getSharedPreferences("mesh-pref",0);
+                if(parsed[0].equals(pref.getString("ip","")) && !pref.getString("id","").isEmpty())meshSelect(parsed[0],pref.getString("id",""),true);
+                else showMesh();
+                return;
+            }
+        }
         hideKeyboardForInputs();
         final int gen = ++generation;
         connecting = true;
+        Updater.streaming(true);main.removeCallbacks(backgroundCheck);
         awaitingFrame = false;
         remoteStatusRaw = null;
         connectBtn.setEnabled(false);
@@ -1027,7 +1205,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
         client = fresh;
         fresh.connect();
         main.removeCallbacks(connectTimeout);
-        main.postDelayed(connectTimeout, 9000);
+        main.postDelayed(connectTimeout, isTailSession() ? 18000 : 9000);
     }
 
     private LanClient.Listener makeListener(final int gen) {
@@ -1060,7 +1238,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
                     if (gen != generation) {
                         return;
                     }
-                    if (!connected || data.length < 2) return;
+                    if (!connected || meterPaused || data.length < 2) return;
                     if ((data[0] & 255) == 255 && (data[1] & 255) == 216) {
                         // Both the warm-up still and compatibility stream are ordinary JPEGs.
                         if (!avcVisible) decodeFrame(gen, data);
@@ -1087,6 +1265,12 @@ public class MainActivity extends Activity implements RemoteView.Host {
                         return;
                     }
                     handleSocketClosed(reason);
+                });
+            }
+
+            @Override public void onNetworkTest(org.json.JSONObject event) {
+                main.post(() -> {
+                    if (gen == generation && connected && client != null) networkEvent(event);
                 });
             }
 
@@ -1130,6 +1314,11 @@ public class MainActivity extends Activity implements RemoteView.Host {
     }
 
     private void cleanupClient() {
+        Updater.streaming(false);
+        if(preferencePanel!=null)preferencePanel.dismiss();
+        if(meterPaused) finishMeter("",false);
+        if(meterDialog!=null) meterDialog.dismiss();
+        resumeAfterMeter=false;meterLast="";
         resetVideoVisit();
         resetScreenRequest();
         pendingPin = "";
@@ -1226,12 +1415,16 @@ public class MainActivity extends Activity implements RemoteView.Host {
         showConnectPanel();
         connectBtn.setEnabled(true);
         connectBtn.setText(tr("connectBtn"));
-        if (!wasConnected && reason != null && reason.startsWith("refused")) {
+        if (!wasConnected && "TAIL_OFFLINE".equals(reason)) {
+            setConnectMsgKey("tailOffline", 1);
+        } else if (!wasConnected && isTailSession()) {
+            setConnectMsgKey(reason != null && reason.contains("403") ? "tailRefused" : "tailTimeout", 1);
+        } else if (!wasConnected && reason != null && reason.startsWith("refused")) {
             setConnectMsgKey("refused", 1);
         } else if (wasConnected) {
             setConnectMsgKey("disconnected", 1);
         } else {
-            setConnectMsgKey("noServer", 1);
+            setConnectMsgKey(isTailSession() ? "tailTimeout" : "noServer", 1);
         }
     }
 
@@ -1318,14 +1511,16 @@ public class MainActivity extends Activity implements RemoteView.Host {
             statsText.setText("H.264 …"); // A warm-up still isn't a JPEG fallback.
             return;
         }
-        String codec = avcVisible ? "H.264" : "JPEG";
-        statsText.setText(codec + " · " + lastFps + " FPS · " + lastKb + " KB");
+        String codec = avcVisible ? (hevcVideo ? "H.265" : "H.264") : "JPEG";
+        if(avcVisible && client!=null && isTailSession())codec+=client.udpActive()?" UDP":" TCP";
+        String link = client == null ? "" : client.remoteStats("en".equals(lang));
+        statsText.setText(codec + " · " + lastFps + " FPS · " + (link.isEmpty() ? lastKb + " KB" : link));
     }
 
     private void sendCurrentSettings() {
         LanClient c = client;
         if (connected && c != null) {
-            c.setSettings(fps, resolution, quality);
+            c.setSettings(fps,resolution,quality,prefs.wanMode(),prefs.wanTarget());
         }
     }
 
@@ -1349,12 +1544,14 @@ public class MainActivity extends Activity implements RemoteView.Host {
         if (client == null || !tryingAvc) return;
         waitingForTexture = false;
         armVideoTimeout();
+        if(isTailSession())client.preferHevc(H264Decoder.hardwareHevc(1920,1080)!=null);
         client.startStream(AVC_STREAM);
     }
 
     private void armVideoTimeout() {
         main.removeCallbacks(videoTimeout);
-        main.postDelayed(videoTimeout, 3000);
+        if (isTailSession()) main.postDelayed(videoTimeout, 5500);
+        else main.postDelayed(videoTimeout, 3000);
     }
 
     private void startJpeg() {
@@ -1367,8 +1564,12 @@ public class MainActivity extends Activity implements RemoteView.Host {
         main.postDelayed(jpegTimeout, 3000);
     }
 
+    private boolean hevcVideo;
     private void fallbackJpeg(String reason) {
         if (!tryingAvc || !connected) return;
+        if(client!=null && client.retryH264()){
+            logH264("HEVC to AVC: "+reason);releaseDecoder();hevcVideo=false;armVideoTimeout();return;
+        }
         boolean retry = recovery.scheduleRetry(supportsAvc,prefs.jpegOnly());
         logH264("fallback JPEG: " + reason + " screen=" + (selectedScreenPos+1) + " size=" + videoWidth + "x" + videoHeight
                 + " received=" + h264Fed + " displayed=" + textureUpdates + " retry=" + retry);
@@ -1389,7 +1590,9 @@ public class MainActivity extends Activity implements RemoteView.Host {
         glass.clear();
         remoteView.setVideoSize(width, height);
         h264Fed = textureUpdates = 0;
-        logH264("AVC config " + width + "x" + height);
+        hevcVideo="hevc".equals(pps);
+        if(isTailSession())armVideoTimeout();
+        logH264((hevcVideo?"HEVC":"AVC")+" config " + width + "x" + height);
         h264Decoder = new H264Decoder(new H264Decoder.Events() {
             @Override public void onFailure(H264Decoder decoder, String reason) {
                 main.post(() -> {
@@ -1805,7 +2008,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
                     boolean request = manualRetry;
                     uiRetry = manualRetry = false;
                     syncUi(request);
-                } else if (foreground && !prefs.getHost().isEmpty()) main.postDelayed(periodicUi,60000L);
+                } else if (foreground && connected && !prefs.getHost().isEmpty()) main.postDelayed(periodicUi,60000L);
             });
         });
     }
@@ -1855,89 +2058,148 @@ public class MainActivity extends Activity implements RemoteView.Host {
         if (syncLabel != null) syncLabel.setText(tr("uiSync")+"  ·  UI "+ui.revision);
     }
 
-    private void checkForUpdates() {
-        if (updateDownloading) {
-            return;
-        }
-        String address = hostInput.getText().toString().trim();
-        if (LanClient.parseAddress(address) == null) {
-            Toast.makeText(this, tr("badAddress"), Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Toast.makeText(this, tr("checking"), Toast.LENGTH_SHORT).show();
-        Updater.check(address, (latest, error) -> main.post(() -> onUpdateChecked(latest, error)));
+    private void checkForUpdates(){checkUpdates(true);}
+    private boolean idleForUpdate(){return foreground&&!isFinishing()&&!isDestroyed()&&!connected&&!connecting&&!remoteVisible&&!meterPaused;}
+    private void updateLabel(){
+        if(updateBtn!=null)updateBtn.setText(updateDownloading?tr("downloading").replace("{p}","…"):readyUpdate!=null?tr("installNow"):tr("update"));
     }
-
-    private void onUpdateChecked(Updater.Latest latest, String error) {
-        if (latest == null || latest.versionCode <= 0) {
-            Toast.makeText(this, tr("noServer"), Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (latest.versionCode <= APP_VERSION_CODE) {
-            Toast.makeText(this, tr("upToDate") + " · v" + APP_VERSION_NAME, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String sizeText = latest.size > 0 ? (latest.size / 1024) + " KB" : "";
-        Context themed = new ContextThemeWrapper(this,
-                dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-        new AlertDialog.Builder(themed)
-                .setTitle(tr("updateTitle"))
-                .setMessage(tr("updateFound").replace("{v}", latest.versionName).replace("{size}", sizeText))
-                .setPositiveButton(tr("downloadUpdate"), (dialog, which) -> downloadUpdate())
-                .setNegativeButton(tr("close"), null)
-                .show();
+    private void updateNotice(String message){if(idleForUpdate())Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void scheduleUpdates(long delay){
+        if(main==null)return;main.removeCallbacks(backgroundCheck);
+        if(idleForUpdate()&&!prefs.getHost().isEmpty())main.postDelayed(backgroundCheck,delay);
     }
-
-    private void downloadUpdate() {
-        final String address = hostInput.getText().toString().trim();
-        final File destination = new File(getCacheDir(), ApkFileProvider.FILE_NAME);
-        updateDownloading = true;
-        final ProgressDialog progress = new ProgressDialog(this);
-        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        progress.setMax(100);
-        progress.setProgress(0);
-        progress.setTitle(tr("updateTitle"));
-        progress.setMessage(tr("downloading").replace("{p}", "0"));
-        progress.setCancelable(false);
-        progress.show();
-        Updater.download(address, destination, (percent, done) -> main.post(() -> {
-            if (done) {
-                try {
-                    progress.dismiss();
-                } catch (Exception ignored) {
-                }
-                updateDownloading = false;
-                if (percent == 100) {
-                    launchInstall();
-                } else {
-                    Toast.makeText(this, tr("updateFailed"), Toast.LENGTH_LONG).show();
-                }
-            } else if (percent >= 0) {
-                progress.setProgress(percent);
-                progress.setMessage(tr("downloading").replace("{p}", String.valueOf(percent)));
+    private void checkUpdates(boolean manual){
+        if(!idleForUpdate()||updateDownloading||installVerifying||installPending||updatePanel!=null)return;
+        String address=endpoint(hostInput.getText().toString());
+        if(readyUpdate!=null&&manual){
+            if(!address.isEmpty()&&address.equals(endpoint(prefs.getHost())))syncUi(false);
+            confirmInstall();return;
+        }
+        if(!manual&&(address.isEmpty()||!address.equals(endpoint(prefs.getHost()))))return;
+        String[] parts=LanClient.parseAddress(address);
+        if(parts==null){if(manual)updateNotice(tr("badAddress"));return;}
+        if(updateChecking){if(manual){checkingManual=true;updateNotice(tr("checking"));}return;}
+        if(meshPanel!=null||discoveryDialog!=null&&discoveryDialog.isShowing()){if(!manual)scheduleUpdates(6000);return;}
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!manual&&lastCheckAddress.equals(address)&&now-lastCheckAt<60000){scheduleUpdates(60000-(now-lastCheckAt));return;}
+        android.content.SharedPreferences mp=getSharedPreferences("mesh-pref",0);
+        boolean embedded=LanClient.tailAddress(parts[0])&&mp.getBoolean("enabled",false);
+        if(embedded&&!Mesh.routes(parts[0])){
+            if(meshBusy||!Mesh.enabled||!"Running".equals(Mesh.state.optString("BackendState"))){
+                if(manual)updateNotice(tr("updateMesh"));else scheduleUpdates(8000);return;
             }
+            String id=mp.getString("id","");JSONObject peers=Mesh.state.optJSONObject("Peer");
+            JSONObject peer=peers==null?null:peers.optJSONObject(parts[0]);
+            if(!parts[0].equals(mp.getString("ip",""))||id.isEmpty()||peer==null||!id.equals(peer.optString("ID"))){
+                if(manual)updateNotice(tr("updateMesh"));else scheduleUpdates(30000);return;
+            }
+            meshBusy=true;meshLabel();Mesh.worker.execute(()->{
+                boolean ok=false;try{Mesh.select(parts[0],id);ok=true;}catch(Exception ignored){}
+                final boolean bound=ok;
+                main.post(()->{if(isDestroyed()||isFinishing())return;meshBusy=false;meshLabel();
+                    if(bound&&address.equals(endpoint(hostInput.getText().toString())))checkUpdates(manual);
+                    else if(manual)updateNotice(tr("updateMesh"));else scheduleUpdates(30000);});
+            });return;
+        }
+        lastCheckAt=now;lastCheckAddress=address;updateChecking=true;checkingManual=manual;
+        if(manual)updateNotice(tr("checking"));
+        final int before=UiBundle.current.revision;
+        uiUpdates.execute(()->{
+            String result="uiCurrent";UiBundle fresh=null;
+            try{fresh=uiStore.sync(address);if(fresh!=null)result="uiSynced";}
+            catch(UiBundle.NeedNewApp ex){result="uiNeedsApp";}catch(Exception ex){result="uiFailed";}
+            final String uiResult=result;final UiBundle next=fresh;
+            if(next!=null)main.post(()->{if(!isDestroyed()&&!isFinishing())applyUi(next,false);});
+            Updater.check(address,(latest,error)->main.post(()->{
+                updateChecking=false;boolean requested=checkingManual;checkingManual=false;
+                if(!idleForUpdate())return;
+                scheduleUpdates(60000);
+                if(!address.equals(endpoint(hostInput.getText().toString()))){if(requested)checkUpdates(true);return;}
+                String uiStatus=tr(UiBundle.current.revision>before?"uiSynced":uiResult)+" · UI "+UiBundle.current.revision;
+                if(latest==null){if(requested)updateNotice(tr("legacy".equals(error)?"updateLegacy":"invalid".equals(error)?"updateInvalid":"updateHost")+"\n"+uiStatus);return;}
+                if(latest.versionCode<=APP_VERSION_CODE){
+                    if(requested)updateNotice(tr(latest.versionCode<APP_VERSION_CODE?"updateAhead":"upToDate")+" · v"+APP_VERSION_NAME+"\n"+uiStatus);return;}
+                if(readyUpdate!=null&&readyUpdate.versionCode>=latest.versionCode){if(requested)confirmInstall();return;}
+                if(meshPanel!=null||!hasWindowFocus())return;
+                downloadUpdate(latest);
+            }));
+        });
+    }
+    private void confirmInstall(){
+        if(!idleForUpdate()||readyUpdate==null||updatePanel!=null||installVerifying||installPending)return;
+        final Updater.Latest m=readyUpdate;FlowPanel p=new FlowPanel(this,dark,448,tr("updateTitle"),false);updatePanel=p;
+        p.add(p.body,p.text("v"+APP_VERSION_NAME+"  →  v"+m.versionName,20,p.ink,true),4);
+        p.add(p.body,p.text(tr("verifiedUpdate")+" · "+String.format(Locale.ROOT,"%.1f MiB",m.size/1048576.0),15,p.accent,true),10);
+        p.add(p.body,p.text(tr("installHint"),15,p.sub,false),12);
+        p.actions(tr("later"),tr("installNow"),this::launchInstall);
+        p.setOnDismissListener(d->{if(updatePanel==p)updatePanel=null;});p.show();
+    }
+
+    private void downloadUpdate(Updater.Latest latest){
+        updateDownloading=true;updateBtn.setEnabled(false);
+        updateBtn.setText("0%");
+        Updater.download(this,latest,(percent,done)->main.post(()->{
+            if(isFinishing()||isDestroyed())return;
+            if(!done){updateBtn.setText(percent+"%");return;}
+            updateDownloading=false;updateBtn.setEnabled(true);
+            if(percent==100){
+                readyUpdate=latest;
+                getSharedPreferences("updates",0).edit().putString("proof",latest.proof).apply();
+                if(idleForUpdate()&&meshPanel==null&&hasWindowFocus())confirmInstall();
+            }else{updateNotice(tr("updateFailed"));scheduleUpdates(300000);}
+            updateLabel();
         }));
+    }
+    private void restoreUpdate(){
+        android.content.SharedPreferences sp=getSharedPreferences("updates",0);
+        String raw=sp.getString("proof","");if(raw.isEmpty())return;
+        try{
+            Updater.Latest cached=new Updater.Latest("",new JSONObject(raw));
+            if(cached.versionCode>APP_VERSION_CODE&&Updater.destination(this).length()==cached.size){
+                readyUpdate=cached;updateLabel();return;
+            }
+        }catch(Exception ignored){}
+        clearUpdate();
+    }
+    private void clearUpdate(){
+        readyUpdate=null;installPending=false;getSharedPreferences("updates",0).edit().clear().apply();
+        Updater.destination(this).delete();updateLabel();
     }
 
     private void launchInstall() {
+        final Updater.Latest m=readyUpdate;
+        if(!idleForUpdate()||installVerifying||m==null||updateDownloading)return;
+        if(!getPackageManager().canRequestPackageInstalls()){
+            try{
+                installPending=true;
+                getSharedPreferences("updates",0).edit().putLong("permissionAt",System.currentTimeMillis()).apply();
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),REQ_INSTALL_SOURCE);
+            }catch(RuntimeException denied){installPending=false;getSharedPreferences("updates",0).edit().remove("permissionAt").apply();updateNotice(tr("unknownSourcesMsg"));}
+            return;
+        }
+        installVerifying=true;
+        uiUpdates.execute(()->{
+            boolean valid=false;
+            try{File f=Updater.destination(this);Updater.verifyFile(f,m);Updater.verifyArchive(this,f,m);valid=true;}catch(Exception ignored){}
+            final boolean ok=valid;
+            main.post(()->{
+                installVerifying=false;if(isDestroyed()||isFinishing()||m!=readyUpdate)return;
+                if(!ok){clearUpdate();updateNotice(tr("updateInvalid"));return;}
+                if(idleForUpdate())openInstaller();
+            });
+        });
+    }
+    @Override protected void onResume(){
+        super.onResume();if(readyUpdate==null)return;
+        android.content.SharedPreferences sp=getSharedPreferences("updates",0);
+        long at=sp.getLong("permissionAt",0);if(at==0&&!installPending)return;
+        installPending=false;sp.edit().remove("permissionAt").apply();
+        long age=System.currentTimeMillis()-at;
+        if(age>=0&&age<300000&&getPackageManager().canRequestPackageInstalls())launchInstall();
+        else updateNotice(tr("unknownSourcesMsg"));
+    }
+    private void openInstaller(){
         try {
-            if (!getPackageManager().canRequestPackageInstalls()) {
-                Context themed = new ContextThemeWrapper(this,
-                        dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-                new AlertDialog.Builder(themed)
-                        .setTitle(tr("unknownSourcesTitle"))
-                        .setMessage(tr("unknownSourcesMsg"))
-                        .setPositiveButton(tr("openSettings"), (dialog, which) -> {
-                            try {
-                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        Uri.parse("package:" + getPackageName())));
-                            } catch (Exception ignored) {
-                            }
-                        })
-                        .setNegativeButton(tr("close"), null)
-                        .show();
-                return;
-            }
             Uri apkUri = Uri.parse("content://" + ApkFileProvider.AUTHORITY + "/" + ApkFileProvider.FILE_NAME);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
@@ -1984,140 +2246,163 @@ public class MainActivity extends Activity implements RemoteView.Host {
         return empty;
     }
 
+    private void showMeterInfo() {
+        if (meterPaused || meterDialog != null) return;
+        if (!connected || client == null || !client.supportsTest()) {
+            Toast.makeText(this,tr("netUpgrade"),Toast.LENGTH_LONG).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle(tr("netTitle"))
+                .setMessage((meterLast.isEmpty()?"":meterLast+"\n\n")+tr("netInfo"))
+                .setNegativeButton(tr("cancel"),null)
+                .setPositiveButton(tr("netStart"),(d,w)->{
+                    if (!connected || client==null || uploading || screenPending || !foreground || meterPaused) {
+                        Toast.makeText(this,tr("netBusy"),Toast.LENGTH_SHORT).show();return;
+                    }
+                    client.testEvent("start",0,null);
+                    Toast.makeText(this,tr("netRequest"),Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void networkEvent(org.json.JSONObject event) {
+        String phase=event.optString("phase");int id=event.optInt("id");
+        if ("busy".equals(phase)) { Toast.makeText(this,tr("netBusy"),Toast.LENGTH_SHORT).show();return; }
+        if ("prepare".equals(phase)) {
+            if (!foreground || !remoteVisible || uploading || screenPending || meterPaused || isFinishing()) {
+                client.testEvent("cancel",id,null);return;
+            }
+            if (meterDialog!=null) meterDialog.dismiss();
+            meterId=id;meterPaused=true;resetVideoVisit();pictureEpoch++;latestJpeg=null;
+            awaitingFrame=false;main.removeCallbacks(frameTimeout);stopH264();
+            client.stopStream();
+            Context themed=new ContextThemeWrapper(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
+            meterText=new TextView(themed);meterText.setTextSize(16);meterText.setTextColor(palette.ink);
+            int pad=Ui.dp(this,22);meterText.setPadding(pad,pad,pad,pad);meterText.setLineSpacing(Ui.dp(this,5),1);
+            meterText.setText(tr("netRequest"));ScrollView scroll=new ScrollView(themed);scroll.addView(meterText);
+            AlertDialog d=new AlertDialog.Builder(themed).setTitle(tr("netTitle")).setView(scroll)
+                .setNegativeButton(tr("netStop"),null).create();
+            meterDialog=d;d.setCanceledOnTouchOutside(false);
+            d.setOnDismissListener(v->{if(meterDialog==d){meterDialog=null;meterText=null;if(meterPaused)cancelMeter(false);}});
+            try {d.show();} catch(RuntimeException e){meterDialog=null;meterText=null;cancelMeter(false);return;}
+            main.postDelayed(meterTimeout,35000);client.testEvent("ready",id,null);return;
+        }
+        if(!meterPaused || id!=meterId)return;
+        if ("udp".equals(phase)) {
+            if(meter!=null)return;
+            meterText.setText(tr("netUdp"));meter=new LinkMeter(client,event);
+            new Thread(meter,"lanloom-link-test").start();return;
+        }
+        if ("down".equals(phase)||"up".equals(phase)) {
+            meterText.setText(tr("down".equals(phase)?"netDown":"netUp"));return;
+        }
+        org.json.JSONObject r=event.optJSONObject("result");
+        if(r!=null)meterLast=LinkMeter.describe(r,"en".equals(lang));
+        finishMeter(r!=null?meterLast:tr("timeout".equals(phase)?"netTimeout":"netCancelled"),true);
+    }
+
+    private void cancelMeter(boolean timeout) {
+        if (!meterPaused) return;
+        if(client!=null)client.testEvent("cancel",meterId,null);
+        finishMeter(tr(timeout?"netTimeout":"netCancelled"),true);
+    }
+    private void finishMeter(String text,boolean resume) {
+        boolean was=meterPaused;meterPaused=false;
+        main.removeCallbacks(meterTimeout);
+        if(meter!=null){meter.cancel();meter=null;}
+        if(meterDialog!=null && meterText!=null && meterDialog.isShowing()) {
+            meterText.setText(text);meterDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(tr("netClose"));
+        }
+        if(was && resume && connected && client!=null && remoteVisible) {
+            if(foreground){resetVideoVisit();beginVideo();}else resumeAfterMeter=true;
+        }
+    }
+
     private void showSettingsDialog() {
         if (settingsOpen) {
             return;
         }
-        settingsOpen = true;
-        Context themed = new ContextThemeWrapper(this,
-                dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-        LinearLayout box = new LinearLayout(themed);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int side = Ui.dp(this, 22);
-        box.setPadding(side, Ui.dp(this, 6), side, 0);
-
-        box.addView(dialogLabel(themed, tr("displayMode"), 2));
-        RadioGroup displayGroup = new RadioGroup(themed);
-        displayGroup.setOrientation(RadioGroup.VERTICAL);
-        String[] layoutKeys = {"smart", "fit", "stretch", "crop"};
-        for (int i = 0; i < layoutKeys.length; i++) {
-            addRadio(box, displayGroup, tr(layoutKeys[i]), i, prefs.displayMode() == i);
+        openPreferences(new PreferenceDraft());
+    }
+    private final class PreferenceDraft {
+        int res=resolution,hz=fps,q=quality,mode=prefs.wanMode(),rate=prefs.wanTarget(),layout=prefs.displayMode(),offset;
+        boolean left=prefs.leftHanded(),jpeg=prefs.jpegOnly();
+    }
+    private void openPreferences(PreferenceDraft draft){
+        if(!connected||!remoteVisible||isFinishing()||isDestroyed())return;
+        settingsOpen=true;
+        boolean en="en".equals(lang);
+        FlowPanel dialog=new FlowPanel(this,dark,840,tr("settingsTitle"),false);
+        preferencePanel=dialog;
+        LinearLayout video=dialog.column(),tools=dialog.column();
+        TextView test=dialog.button(en?"Speed test":tr("netTitle"),false,this::showMeterInfo);
+        test.setTextColor(dialog.accent);dialog.head.addView(test,new LinearLayout.LayoutParams(-2,-2));
+        dialog.heading(video,tr("resLabel"),6);
+        RadioGroup resGroup=dialog.segments(new String[]{"1080P","2K","4K"},new int[]{1080,1440,2160},draft.res);
+        dialog.add(video,resGroup,8);
+        dialog.heading(video,tr("fpsLabel")+"  ·  FPS",16);
+        RadioGroup fpsGroup=dialog.segments(new String[]{"30","60","90","120"},new int[]{30,60,90,120},draft.hz);
+        dialog.add(video,fpsGroup,8);
+        LinearLayout qualityRow=dialog.row();dialog.add(video,qualityRow,18);
+        dialog.beside(qualityRow,dialog.text(tr("qualityLabel"),16,dialog.ink,true),0);
+        TextView qualityLabel=dialog.text(draft.q+"%",16,dialog.accent,true);qualityRow.addView(qualityLabel);
+        SeekBar qualityBar=dialog.slider(35,90,draft.q,tr("qualityLabel"));dialog.add(video,qualityBar,0);
+        qualityBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int n,boolean user){qualityLabel.setText((n+35)+"%");}
+            public void onStartTrackingTouch(SeekBar bar){} public void onStopTrackingTouch(SeekBar bar){}
+        });
+        final boolean showWan=isTailSession() && client!=null && client.supportsWanRate();
+        final RadioGroup wanGroup=dialog.segments(en?new String[]{"Auto","HD","Ultra","Custom"}:new String[]{"自动","高清","极致","自定义"},new int[]{0,1,2,3},draft.mode);
+        final SeekBar wanRate=dialog.slider(5,80,draft.rate,tr("wanTitle"));
+        android.widget.Switch compat=dialog.toggle(tr("compatVideo"),draft.jpeg);
+        LinearLayout wanBox=dialog.column();
+        if(showWan){
+            dialog.add(video,wanBox,6);LinearLayout row=dialog.row();dialog.add(wanBox,row,0);
+            dialog.beside(row,dialog.text(en?"Bitrate · Direct UDP":"跨网码率 · UDP 直连",16,dialog.ink,true),0);
+            TextView amount=dialog.text("",15,dialog.accent,true);row.addView(amount);
+            dialog.add(wanBox,wanGroup,8);dialog.add(wanBox,wanRate,2);
+            TextView note=dialog.text("",14,dialog.sub,false);dialog.add(wanBox,note,6);
+            String[] notes=en?new String[]{"Balance detail and latency.","Prioritize small text and desktop detail.","Prioritize detail in motion.","5–80 Mbps target. Congestion may lower it."}:
+                new String[]{"根据实测网速平衡清晰度和延迟。","优先保留小字和桌面细节。","优先保持快速移动时的画面细节。","目标范围 5–80 Mbps，持续拥堵时会临时降低。"};
+            Runnable update=()->{int mode=selectedValue(wanGroup,0);boolean manual=mode==3;
+                amount.setVisibility(manual?View.VISIBLE:View.GONE);wanRate.setVisibility(manual?View.VISIBLE:View.GONE);
+                amount.setText((wanRate.getProgress()+5)+" Mbps");note.setText(notes[mode]);};
+            wanGroup.setOnCheckedChangeListener((g,id)->update.run());
+            wanRate.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int n,boolean user){update.run();}
+                public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}
+            });update.run();wanBox.setVisibility(draft.jpeg?View.GONE:View.VISIBLE);
         }
-        box.addView(displayGroup);
-        TextView help = dialogLabel(themed, tr(layoutKeys[prefs.displayMode()] + "Help"), 4);
-        displayGroup.setOnCheckedChangeListener((g,id) -> help.setText(tr(layoutKeys[selectedValue(g,0)] + "Help")));
-        box.addView(help);
-        CheckBox leftTools = new CheckBox(themed);
-        leftTools.setText(tr("leftTools"));
-        leftTools.setTextColor(palette.ink);
-        leftTools.setMinHeight(Ui.dp(this, 48));
-        leftTools.setChecked(prefs.leftHanded());
-        box.addView(leftTools);
-        box.addView(dialogLabel(themed, tr("dockHelp"), 0));
-        TextView sync = dialogLabel(themed, tr("uiSync") + "  ·  UI " + UiBundle.current.revision, 0);
-        sync.setGravity(Gravity.CENTER);
-        sync.setMinHeight(Ui.dp(this,48));
-        sync.setTextColor(palette.accent);
-        syncLabel = sync;
-        sync.setOnClickListener(v -> syncUi(true));
-        box.addView(sync,new LinearLayout.LayoutParams(-1,-2));
-        CheckBox compat = new CheckBox(themed);
-        compat.setText(tr("compatVideo"));
-        compat.setChecked(prefs.jpegOnly());
-        compat.setTextColor(palette.ink);
-        compat.setMinHeight(Ui.dp(this, 48));
-        box.addView(compat);
+        TextView advice=dialog.button(tr("deviceCheck"),false,()->{});advice.setTextColor(dialog.accent);dialog.add(video,advice,16);
+        dialog.heading(tools,tr("displayMode"),6);
+        FlowPanel.LayoutChooser display=dialog.new LayoutChooser(tools,
+            en?new String[]{"Smart fit","Fit","Stretch","Crop"}:new String[]{tr("smart"),tr("fit"),tr("stretch"),tr("crop")},
+            new String[]{tr("smartHelp"),tr("fitHelp"),tr("stretchHelp"),tr("cropHelp")},draft.layout);
+        android.widget.Switch leftTools=dialog.toggle(tr("leftTools"),draft.left);
+        dialog.add(tools,leftTools,12);dialog.add(tools,dialog.text(tr("dockHelp"),14,dialog.sub,false),0);
+        dialog.add(tools,compat,6);
+        View rule=new View(this);rule.setBackgroundColor(dialog.line);LinearLayout.LayoutParams ruleLp=new LinearLayout.LayoutParams(-1,1);
+        ruleLp.topMargin=dialog.dp(10);tools.addView(rule,ruleLp);
 
-        TextView quick = new TextView(themed);
-        quick.setText(tr("quickLang"));
-        quick.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        quick.setGravity(Gravity.CENTER);
-        quick.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        quick.setBackground(Ui.roundStroke(themed, palette.chipBg, 12f, palette.chipStroke, 1f));
-        quick.setTextColor(palette.chipText);
-        quick.setOnClickListener(v -> {
-            lang = "en".equals(lang) ? "zh" : "en";
-            prefs.setLang(lang);
-            applyLanguage();
-            updateTools();
-        });
-        box.addView(quick, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Runnable redraw=()->{
+            draft.res=selectedValue(resGroup,draft.res);draft.hz=selectedValue(fpsGroup,draft.hz);draft.q=qualityBar.getProgress()+35;
+            draft.mode=selectedValue(wanGroup,draft.mode);draft.rate=wanRate.getProgress()+5;draft.layout=display.value;
+            draft.left=leftTools.isChecked();draft.jpeg=compat.isChecked();draft.offset=dialog.scroll.getScrollY();
+            dialog.dismiss();main.post(()->{if(preferencePanel==null&&connected&&remoteVisible&&!isDestroyed())openPreferences(draft);});
+        };
+        LinearLayout appearance=dialog.row();dialog.add(tools,appearance,14);
+        dialog.beside(appearance,dialog.button(en?"中文":"English",false,()->{
+            lang=en?"zh":"en";prefs.setLang(lang);applyLanguage();updateTools();redraw.run();}),0);
+        dialog.beside(appearance,dialog.button(dark?(en?"Light mode":"浅色模式"):(en?"Dark mode":"深色模式"),false,()->{
+            dark=!dark;prefs.setDark(dark);applyPalette();applyLanguage();updateTools();redraw.run();}),10);
+        LinearLayout extra=dialog.row();dialog.add(tools,extra,8);
+        TextView sync=dialog.button(tr("uiSync")+" · UI "+UiBundle.current.revision,false,()->syncUi(true));syncLabel=sync;
+        TextView copy=dialog.button(tr("copyDiagnostics"),false,this::copyTouchpadLog);
+        for(TextView item:new TextView[]{sync,copy}){item.setTextColor(dialog.accent);item.setTextSize(14);item.setBackground(dialog.feedback(0,0,12,false));}
+        dialog.beside(extra,sync,0);dialog.beside(extra,copy,10);
+        dialog.columns(video,tools);
 
-        TextView themeRow = new TextView(themed);
-        themeRow.setText(dark ? tr("themeToLight") : tr("themeToDark"));
-        themeRow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        themeRow.setGravity(Gravity.CENTER);
-        themeRow.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        themeRow.setBackground(Ui.roundStroke(themed, palette.chipBg, 12f, palette.chipStroke, 1f));
-        themeRow.setTextColor(palette.chipText);
-        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        themeLp.topMargin = Ui.dp(this, 8);
-        box.addView(themeRow, themeLp);
-        themeRow.setOnClickListener(v -> {
-            dark = !dark;
-            prefs.setDark(dark);
-            applyPalette();
-            applyLanguage();
-            updateTools();
-            themeRow.setText(dark ? tr("themeToLight") : tr("themeToDark"));
-        });
-
-        TextView advice = new TextView(themed);
-        advice.setText(tr("deviceCheck"));
-        advice.setTextColor(palette.ink);
-        advice.setTextSize(14);
-        advice.setGravity(Gravity.CENTER);
-        advice.setPadding(Ui.dp(this,10),Ui.dp(this,10),Ui.dp(this,10),Ui.dp(this,10));
-        advice.setMinHeight(Ui.dp(this,48));
-        advice.setBackground(Ui.roundStroke(this, palette.chipBg,14,palette.chipStroke,1));
-        LinearLayout.LayoutParams adviceLp = new LinearLayout.LayoutParams(-1,-2);
-        adviceLp.topMargin = Ui.dp(this,14);
-        box.addView(advice, adviceLp);
-        box.addView(dialogLabel(themed, tr("resLabel"), 14));
-        RadioGroup resGroup = new RadioGroup(themed);
-        resGroup.setOrientation(RadioGroup.VERTICAL);
-        addRadio(box, resGroup, tr("res1080"), 1080, resolution == 1080);
-        addRadio(box, resGroup, tr("res1440"), 1440, resolution == 1440);
-        addRadio(box, resGroup, tr("res2160"), 2160, resolution == 2160);
-        box.addView(resGroup);
-
-        box.addView(dialogLabel(themed, tr("fpsLabel"), 14));
-        RadioGroup fpsGroup = new RadioGroup(themed);
-        fpsGroup.setOrientation(RadioGroup.VERTICAL);
-        addRadio(box, fpsGroup, "30 FPS", 30, fps == 30);
-        addRadio(box, fpsGroup, "60 FPS", 60, fps == 60);
-        addRadio(box, fpsGroup, "90 FPS", 90, fps == 90);
-        addRadio(box, fpsGroup, "120 FPS", 120, fps == 120);
-        box.addView(fpsGroup);
-
-        final TextView qualityLabel = dialogLabel(themed, tr("qualityLabel") + " · " + quality + "%", 14);
-        box.addView(qualityLabel);
-        SeekBar qualityBar = new SeekBar(themed);
-        qualityBar.setMax(90 - 35);
-        qualityBar.setProgress(Math.max(0, Math.min(90 - 35, quality - 35)));
-        qualityBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                qualityLabel.setText(tr("qualityLabel") + " · " + (progress + 35) + "%");
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        box.addView(qualityBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ScrollView options = new ScrollView(themed);
-        options.addView(box);
-        AlertDialog dialog = new AlertDialog.Builder(themed)
-                .setTitle(tr("settingsTitle"))
-                .setView(options)
-                .setPositiveButton(tr("apply"), (d, which) -> {
-                    int layout = selectedValue(displayGroup, prefs.displayMode());
+        dialog.actions(tr("cancel"),tr("apply"),()->{
+                    if(!connected||!remoteVisible||client==null)return;
+                    int layout=display.value;
                     prefs.setDisplay(layout, leftTools.isChecked());
                     remoteView.setMode(layout);
                     adaptive.update(leftTools.isChecked(), menuOpen);
@@ -2129,6 +2414,7 @@ public class MainActivity extends Activity implements RemoteView.Host {
                     prefs.setResolution(resolution);
                     prefs.setFps(fps);
                     prefs.setQuality(quality);
+                    if(showWan)prefs.setWan(selectedValue(wanGroup,0),wanRate.getProgress()+5);
                     sendCurrentSettings();
                     if (changeCodec || (!tryingAvc && supportsAvc && !prefs.jpegOnly())) {
                         resetVideoVisit();
@@ -2137,16 +2423,14 @@ public class MainActivity extends Activity implements RemoteView.Host {
                     if (remoteVisible) {
                         showStageHint(tr("settingsApplied"));
                     }
-                })
-                .setNegativeButton(tr("cancel"), null)
-                .setNeutralButton(tr("copyDiagnostics"), (d, which) -> copyTouchpadLog())
-                .create();
+                });
         final int[] check = {0};
         Runnable refreshAdvice = () -> {
             int ticket = ++check[0];
             advice.setEnabled(false);
             advice.setOnClickListener(null);
-            if (compat.isChecked() || !supportsAvc || selectedScreenPos >= screens.size()) {
+            if (!dialog.isShowing() || !connected || isFinishing() || isDestroyed()) return;
+            if (compat.isChecked() || !supportsAvc || selectedScreenPos < 0 || selectedScreenPos >= screens.size()) {
                 advice.setText(tr("deviceJpeg"));
                 return;
             }
@@ -2177,20 +2461,25 @@ public class MainActivity extends Activity implements RemoteView.Host {
             }
         };
         dialog.setOnDismissListener(d -> {
-            settingsOpen = false;
-            syncLabel = null;
+            if(preferencePanel==dialog){preferencePanel=null;settingsOpen=false;syncLabel=null;}
             check[0]++;
             main.removeCallbacks(refreshAdvice);
             root.removeOnLayoutChangeListener(onResize);
-            if (remoteVisible) setFullscreenImmersive(true);
+            if (remoteVisible && !isDestroyed() && !isFinishing()) setFullscreenImmersive(true);
         });
         try {
             dialog.show();
+            if(draft.offset>0)dialog.scroll.post(()->dialog.scroll.scrollTo(0,draft.offset));
             root.addOnLayoutChangeListener(onResize);
-            compat.setOnCheckedChangeListener((b,checked) -> refreshAdvice.run());
+            compat.setOnCheckedChangeListener((b,checked) -> {
+                if(showWan)wanBox.setVisibility(checked?View.GONE:View.VISIBLE);
+                refreshAdvice.run();
+            });
             refreshAdvice.run();
-        } catch (Exception error) {
-            settingsOpen = false;
+        } catch (RuntimeException error) {
+            root.removeOnLayoutChangeListener(onResize);main.removeCallbacks(refreshAdvice);
+            dialog.dismiss();preferencePanel=null;syncLabel=null;settingsOpen=false;
+            logH264("Preferences: "+error.getClass().getSimpleName());
         }
     }
 
@@ -2201,19 +2490,6 @@ public class MainActivity extends Activity implements RemoteView.Host {
         label.setTextColor(palette.muted);
         label.setPadding(0, Ui.dp(this, topDp), 0, Ui.dp(this, 2));
         return label;
-    }
-
-    private void addRadio(LinearLayout box, RadioGroup group, String label, int value, boolean checked) {
-        RadioButton button = new RadioButton(group.getContext());
-        button.setId(View.generateViewId());
-        button.setText(label);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        button.setTextColor(palette.ink);
-        button.setMinHeight(Ui.dp(this, 44));
-        button.setTag(value);
-        button.setChecked(checked);
-        group.addView(button, new RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private int selectedValue(RadioGroup group, int fallback) {
@@ -2373,6 +2649,9 @@ public class MainActivity extends Activity implements RemoteView.Host {
 
     @Override
     protected void onDestroy() {
+        if(updatePanel!=null)updatePanel.dismiss();
+        if(meshPanel!=null)meshPanel.dismiss();
+        if(Mesh.onLoss==meshLoss)Mesh.onLoss=null;
         generation++;
         connected = false;
         connecting = false;

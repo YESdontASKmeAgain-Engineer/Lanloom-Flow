@@ -13,7 +13,9 @@ from urllib.parse import quote
 
 from aiohttp import ClientSession
 from aiohttp.test_utils import TestServer
-from host import HostServer, Settings, VERSION, APK_VERSION, ANDROID_VERSION_CODE
+from host import HostServer, Settings, VERSION
+from android.build_apk import VERSION_NAME as APK_VERSION, VERSION_CODE
+ANDROID_VERSION_CODE=int(VERSION_CODE)
 
 
 class HostHTTPTests(unittest.IsolatedAsyncioTestCase):

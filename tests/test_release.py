@@ -120,7 +120,7 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn('user32.GetClientRect.argtypes', wrappers)
 
     def test_delivery_discloses_performance_transport_and_device_limits(self):
-        for needle in ('NVENC', '不是 TLS', '实际帧率', 'JPEG', 'Android 8.0'):
+        for needle in ('NVENC', '不是 TLS', '实际帧率', 'JPEG', 'Android 8.0', '内置组网'):
             self.assertIn(needle, self.doc)
 
     def test_signed_remote_update_never_executes_unverified_input(self):

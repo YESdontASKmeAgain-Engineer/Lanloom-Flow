@@ -14,9 +14,32 @@ public final class Strings {
     }
 
     static {
-        put("eyebrow", "LANLOOM FLOW · 局域网远控", "LANLOOM FLOW · REMOTE DESKTOP");
+        put("wanTitle","跨网视频码率 · UDP 直连","Video bitrate · Direct UDP");
+        put("wanAuto","自动 · 平衡清晰度与延迟","Auto · balanced");
+        put("wanHd","高清 · 优先文字细节","HD · sharper text");
+        put("wanUltra","极致 · 优先动态画质","Ultra · motion quality");
+        put("wanCustom","自定义","Custom");
+        put("wanHint","按 UDP 实测调节。中继、TCP 和 JPEG 使用独立设置。","Uses UDP measurements. Relay, TCP and JPEG use separate settings.");
+        put("wanManualHint","5–80 Mbps。设置的是编码目标，静止画面可低于目标；持续拥堵时会暂时降档。","5–80 Mbps target. Static scenes may use less. Congestion can temporarily lower the rate.");
+        put("netTitle", "网络测速", "Link test");
+        put("netStart", "开始测速", "Start test");
+        put("netStop", "取消测速", "Stop test");
+        put("netInfo", "测量这台电脑与本设备之间的网络，不连接第三方测速站。测试时画面暂停，结束自动恢复。含四路 TCP 和限时 UDP 对照，通常约 15 秒，双向测试数据合计最多 80 MiB。", "Measures this link, not a third-party server. Video pauses and resumes automatically. Includes parallel TCP and UDP. About 15 seconds, at most 80 MiB of test payload.");
+        put("netUpgrade", "测速需要电脑端 v0.3.11 或更高版本", "Requires Windows host v0.3.11 or later");
+        put("netBusy", "设备忙或刚刚测完，请稍后再试。", "Busy or just tested. Retry shortly.");
+        put("netRequest", "正在等待电脑确认…", "Waiting for the PC…");
+        put("netUdp", "1 / 3   正在测量延迟、抖动和丢包…", "1 / 3   Measuring RTT, jitter and loss…");
+        put("netDown", "2 / 3   电脑 → 本机 · 视频方向", "2 / 3   PC → this device · video");
+        put("netUp", "3 / 3   本机 → 电脑 · 反向传输", "3 / 3   This device → PC");
+        put("netCancelled", "测速已取消", "Test cancelled");
+        put("netTimeout", "测速超时，请检查连接后重试。", "Timed out. Check the connection and retry.");
+        put("netClose", "完成", "Done");
+        put("eyebrow", "LANLOOM FLOW · 远程桌面", "LANLOOM FLOW · REMOTE DESKTOP");
         put("title", "把电脑，装进掌心。", "Your desktop, right in your hand.");
-        put("subtitle", "同一 Wi-Fi · 六位码配对 · 私人网络直连", "Same Wi-Fi · six-digit pairing · direct private link");
+        put("subtitle", "局域网或 Tailscale · 六位码配对", "LAN or Tailscale · six-digit pairing");
+        put("tailOffline", "请先连接 Tailscale，确认手机或平板未被排除在 VPN 之外。", "Connect Tailscale and ensure this app is included in the VPN.");
+        put("tailRefused", "请在电脑端「5G 远程」刷新设备，允许当前手机或平板。", "Refresh 5G access on the PC and allow this device.");
+        put("tailTimeout", "未连上。检查两端 Tailscale、电脑的 100.x 地址、授权和防火墙。", "Check both Tailscale clients, the PC’s 100.x address, access and firewall.");
         put("connect", "连接电脑", "Connect to PC");
         put("hostLabel", "电脑地址", "Computer address");
         put("hostHint", "http://192.168.0.3:8765", "http://192.168.0.3:8765");
@@ -24,8 +47,8 @@ public final class Strings {
         put("pinHint", "······", "······");
         put("connectBtn", "连接", "Connect");
         put("connecting", "正在连接…", "Connecting…");
-        put("connectHint", "同一 Wi-Fi 下，点“查找电脑”选择主机，再输入六位配对码。也可以手动填写地址。",
-                "On the same Wi-Fi, tap Find PCs or enter the address manually, then enter the six-digit pairing code.");
+        put("connectHint", "同一 Wi-Fi 可查找电脑。使用 5G 时，两端连接 Tailscale，在电脑授权本设备，再手动填写电脑的 100.x 地址和六位码。",
+                "Find PCs on Wi-Fi. For 5G, connect Tailscale on both devices, allow this device on the PC and enter the PC’s 100.x address and code.");
         put("findPc", "查找电脑", "Find PCs");
         put("nearby", "局域网内的电脑", "PCs on this network");
         put("listening", "正在查找开启了局域网发现的 Lanloom 电脑…", "Looking for PCs advertising Lanloom on this network…");
@@ -37,7 +60,7 @@ public final class Strings {
         put("manual", "手动输入", "Manual entry");
         put("macPrivate", "MAC 未共享", "MAC not shared");
         put("selectedHost", "地址已填入，请确认设备后输入配对码", "Address filled in. Verify the PC and enter its pairing code.");
-        put("connectFoot", "局域网直连 · 配对保护 · 不经过云端", "Direct LAN · pairing protected · never touches a cloud");
+        put("connectFoot", "局域网直连 · 跨网使用 Tailscale 加密隧道", "Direct LAN · Tailscale tunnel for remote access");
         put("badAddress", "地址格式不对，例如 http://192.168.0.3:8765", "Enter an address such as http://192.168.0.3:8765");
         put("badPin", "配对码需要是 Windows 端显示的 6 位数字", "The pairing code must be the six digits shown on Windows");
         put("noServer", "连不上电脑。请确认地址正确、两台设备在同一 Wi-Fi，并且电脑上的 Lanloom Flow 正在运行。",
@@ -111,6 +134,9 @@ public final class Strings {
         put("copy", "复制", "Copy");
         put("copyDone", "已复制", "Copied");
         put("close", "关闭", "Close");
+        put("meshTitle","启用内置组网","Connect with Tailscale");
+        put("meshIntro","通过 Tailscale 跨网连接电脑，无需单独打开组网应用。","Reach your PC on another network without opening a separate app.");
+        put("meshSelect","选择电脑","Choose a PC");
         put("update", "更新", "Update");
         put("checking", "正在检查更新…", "Checking for updates…");
         put("upToDate", "已是最新版本", "You are up to date");
@@ -118,7 +144,16 @@ public final class Strings {
         put("updateFound", "发现新版本 {v}（{size}），是否下载并更新？", "Found {v} ({size}). Download and update?");
         put("downloadUpdate", "下载并更新", "Download & update");
         put("downloading", "正在下载 {p}%", "Downloading {p}%");
-        put("updateFailed", "下载失败，请重试或重新扫码安装", "Download failed. Retry or scan the code again.");
+        put("updateFailed","更新未完成，请检查电脑连接后重试。","Update failed. Check your PC connection and try again.");
+        put("updateLegacy","请先更新电脑端，当前主机没有签名更新清单。","Update the PC app first. This host has no signed release feed.");
+        put("updateInvalid","更新包校验失败，已停止安装。","Update verification failed. Installation stopped.");
+        put("updateMesh","请在内置组网中选择已授权的电脑。","Select your authorized PC in the built-in network.");
+        put("updateHost","无法检查应用版本，请确认电脑已打开并允许本机。","Cannot check the app version. Make sure the PC is running and has allowed this device.");
+        put("updateAhead","本机应用比电脑提供的版本新","Your app is newer than the PC release");
+        put("verifiedUpdate","签名及文件校验通过","Verified package and signature");
+        put("installHint","系统将请求确认安装。无需卸载，现有设置和登录信息会保留。","Confirm the update in Android. Settings and sign-in are preserved. No uninstall needed.");
+        put("installNow","安装更新","Install update");
+        put("later","稍后","Later");
         put("unknownSourcesTitle", "允许安装应用", "Allow installs");
         put("unknownSourcesMsg", "系统需要你允许“Lanloom Flow”安装应用，才能完成更新。", "Allow \"Lanloom Flow\" to install apps to finish the update.");
         put("openSettings", "去设置", "Open settings");

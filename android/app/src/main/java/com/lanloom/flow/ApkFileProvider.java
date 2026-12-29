@@ -26,7 +26,7 @@ public class ApkFileProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File file = new File(getContext().getCacheDir(), FILE_NAME);
-        if (!file.exists()) {
+        if (!"r".equals(mode) || !AUTHORITY.equals(uri.getAuthority()) || !("/"+FILE_NAME).equals(uri.getPath()) || !file.isFile()) {
             throw new FileNotFoundException(FILE_NAME);
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
