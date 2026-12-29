@@ -11,3 +11,4 @@ pyinstaller>=6.22
 pytest>=9.2
 pytest-asyncio>=1.5
 qrcode>=8.3
+cryptography>=46
