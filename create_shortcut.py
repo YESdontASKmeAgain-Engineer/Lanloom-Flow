@@ -1,113 +1,124 @@
-"""Create a standard Windows .lnk without COM, shell subprocesses or system writes.
-
-PyInstaller bundles the optional pure-Python pylnk3 library. Destination is the
-current user's conventional Desktop folder and the target is the release EXE in
-this project. A pre-existing shortcut is verified and never silently replaced.
-"""
+"""Sync the local Windows release shortcut. Unrelated links are never silently replaced."""
 from __future__ import annotations
 
+import argparse
 import ctypes
+import hashlib
 import os
+import re
 import sys
-import tempfile
 from ctypes import wintypes
 from pathlib import Path
 
-# Dynamically scoped optional dependency: the workspace's unmodified standalone
-# test runtime need not install pylnk3; the Windows portable build installs it.
-def _shortcut_api():
-    try:
-        import pylnk3
-        return pylnk3
-    except ImportError:
-        from importlib.util import module_from_spec, spec_from_file_location
-        candidate = Path(__file__).resolve().parent / '.build' / 'shortcutlib' / 'pylnk3.py'
-        spec = spec_from_file_location('lanloom_pylnk3', candidate)
-        if not spec or not spec.loader:
-            raise RuntimeError('标准 Windows 快捷方式支持库未找到，请从项目内双击 create-desktop-shortcut.cmd。')
-        module = module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+ROOT = Path(__file__).resolve().parent
+APP = 'Lanloom Flow.exe'
+LINKS = ('Lanloom Flow.lnk', 'Lanloom Flow - 快捷方式.lnk')
 
 
 def desktop_directory() -> Path:
     if os.name != 'nt':
         raise OSError('Windows desktop shortcuts require Windows.')
-    # CSIDL_DESKTOPDIRECTORY avoids assuming that Desktop lives under USERPROFILE
-    # (which is false when Known Folder redirection or OneDrive is configured).
-    shell32 = ctypes.WinDLL('shell32', use_last_error=True)
-    get_folder = shell32.SHGetFolderPathW
-    get_folder.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE,
-                           wintypes.DWORD, wintypes.LPWSTR]
+    get_folder = ctypes.WinDLL('shell32', use_last_error=True).SHGetFolderPathW
+    get_folder.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR]
     get_folder.restype = ctypes.c_long
     buf = ctypes.create_unicode_buffer(32768)
-    hr = get_folder(None, 0x10, None, 0, buf)
-    if hr != 0 or not buf.value:
-        raise OSError(f'Cannot resolve this Windows user desktop folder (HRESULT=0x{hr & 0xffffffff:08X}).')
-    folder = Path(buf.value)
-    if not folder.is_dir():
-        raise NotADirectoryError(str(folder))
-    return folder
+    if get_folder(None, 0x10, None, 0, buf) != 0 or not buf.value or not Path(buf.value).is_dir():
+        raise OSError('Cannot resolve the current desktop')
+    return Path(buf.value)
 
 
-def create_shortcut() -> Path:
-    root = Path(__file__).resolve().parent
-    pylnk3 = _shortcut_api()
-    target = root / 'deliver' / 'Lanloom Flow.exe'
-    if not target.is_file():
-        raise FileNotFoundError(f'Windows portable program not found: {target}')
+def release_dir() -> str:
+    source = (ROOT / 'host.py').read_text(encoding='utf-8')
+    match = re.search(r"^VERSION = '(\d+\.\d+\.\d+)'", source, re.M)
+    if not match:
+        raise ValueError('Unknown host version')
+    return 'deliver-' + match[1].replace('.', '')
+
+
+def shell_link(path=None):
+    import pythoncom
+    from win32com.shell import shell
+    link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink)
+    file = link.QueryInterface(pythoncom.IID_IPersistFile)
+    if path:
+        file.Load(str(path))
+    return link, file
+
+
+def attributes(link):
+    return (link.GetPath(4)[0], link.GetWorkingDirectory(), link.GetIconLocation())
+
+
+def backup(raw: bytes) -> Path:
+    folder = ROOT / '.build' / 'shortcut-backups'
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (hashlib.sha256(raw).hexdigest()[:16] + '.lnk.bak')
+    if not path.exists():
+        with path.open('xb') as f:
+            f.write(raw)
+    if path.read_bytes() != raw:
+        raise OSError('Shortcut backup failed verification')
+    return path
+
+
+def create_shortcut(delivery: str = 'deliver') -> Path:
+    if delivery not in ('deliver', release_dir()):
+        raise ValueError('Not a release directory')
+    target = ROOT / delivery / APP
+    if not target.is_file() or target.resolve() != target:
+        raise FileNotFoundError(f'Cannot verify application: {target}')
     desktop = desktop_directory()
-    shortcut = desktop / 'Lanloom Flow.lnk'
+    existing = [desktop / name for name in LINKS if os.path.lexists(desktop / name)]
+    if len(existing) > 1:
+        raise FileExistsError('Two desktop shortcuts found; choose one before updating.')
+    shortcut = existing[0] if existing else desktop / LINKS[0]
+    expected = str(target), str(target.parent), (str(target), 0)
+    raw = None
+    if shortcut.is_symlink():
+        raise FileExistsError('Refusing to edit a symbolic link')
     if shortcut.exists():
-        # Never overwrite or delete an existing user's file. An identical valid
-        # target is an idempotent success; any other link must be reviewed first.
-        try:
-            linked = pylnk3.parse(str(shortcut))
-            text = str(linked)
-            if target.name not in text or root.name not in text:
-                raise FileExistsError(f'The desktop shortcut already exists and is not verified for this project: {shortcut}')
+        if not shortcut.is_file() or shortcut.stat().st_nlink != 1:
+            raise FileExistsError(str(shortcut))
+        raw = shortcut.read_bytes()
+        link, file = shell_link(shortcut)
+        prior = Path(attributes(link)[0])
+        if (prior.name != APP or prior.parent.parent != ROOT or prior.resolve() != prior
+                or not re.fullmatch(r'deliver(?:-\d+)?', prior.parent.name) or link.GetArguments()):
+            raise FileExistsError(f'Not an unmodified project launch target: {shortcut}')
+        if attributes(link) == expected:
             return shortcut
-        except (OSError, ValueError, AssertionError) as exc:
-            raise FileExistsError(f'The existing desktop shortcut could not be safely verified: {shortcut}. {exc}') from exc
-
-    staging = desktop / f'.Lanloom Flow-{os.getpid()}.lnk'
-    link = pylnk3.for_file(str(target), description='Lanloom Flow - Windows remote desktop host',
-                           icon_file=str(target), work_dir=str(root),
-                           window_mode=pylnk3.WINDOW_NORMAL)
-    try:
-        link.save(str(staging), force_ext=True)
-        # Parse the temporary standard .lnk before publishing it; assert its
-        # Unicode description and working directory survive round-trip.
-        verify = pylnk3.parse(str(staging))
-        if verify.description != 'Lanloom Flow - Windows remote desktop host':
-            raise OSError('The shortcut description failed verification.')
-        if not verify.work_dir or Path(verify.work_dir).resolve() != root.resolve():
-            raise OSError('The shortcut working directory failed verification.')
-        # Atomic same-volume rename will fail rather than replace a shortcut
-        # that appeared after the initial absence check.
-        os.rename(staging, shortcut)
-        installed = pylnk3.parse(str(shortcut))
-        if installed.description != verify.description or installed.work_dir != verify.work_dir:
-            raise OSError('The installed shortcut failed final verification.')
-        return shortcut
-    finally:
-        # Only remove the exact staging file this invocation created.
-        try:
-            staging.unlink(missing_ok=True)
-        except OSError:
-            pass
+        print('Verified backup:', backup(raw))
+    else:
+        link, file = shell_link()
+        link.SetDescription('Lanloom Flow - Windows remote desktop host')
+    link.SetPath(str(target))
+    link.SetWorkingDirectory(str(target.parent))
+    link.SetIconLocation(str(target), 0)
+    if attributes(link) != expected:
+        raise OSError('Shortcut preflight verification failed')
+    if raw is None:
+        if os.path.lexists(shortcut):
+            raise FileExistsError(str(shortcut))
+    elif shortcut.is_symlink() or shortcut.read_bytes() != raw:
+        raise OSError('Desktop shortcut changed during update')
+    file.Save(str(shortcut), 1)
+    installed, _ = shell_link(shortcut)
+    if attributes(installed) != expected or installed.GetArguments():
+        raise OSError('Shortcut verification failed; check the verified backup')
+    return shortcut
 
 
 def main() -> int:
-    try:
-        result = create_shortcut()
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f'创建快捷方式失败 / Shortcut creation failed: {exc}', file=sys.stderr)
-        return 1
-    print(f'桌面快捷方式已创建 / Shortcut created: {result}')
-    print('目标 / Target: ' + str(Path(__file__).resolve().parent / 'deliver' / 'Lanloom Flow.exe'))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--delivery', default='deliver')
+    args = parser.parse_args()
+    if args.delivery not in ('deliver', release_dir()):
+        print('Not the current local release; desktop unchanged.')
+        return 0
+    print('Desktop shortcut:', create_shortcut(args.delivery))
+    print('Target:', ROOT / args.delivery / APP)
     return 0
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    sys.exit(main())

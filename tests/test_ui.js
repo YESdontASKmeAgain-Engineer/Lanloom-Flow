@@ -15,7 +15,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
 assert.equal(new Set(ids).size, ids.length, "control ids must be unique");
 const requiredControls = ["language","theme","state","dot","live-dot","view","screen","liveText","stats","msg","url","pin","connect","screen-picker","quality","qualityVal","reload","clip","fullscreen","fullscreen2","keyboardToggle","pick","file","fileMsg"];
 for (const id of requiredControls) assert.ok(ids.includes(id), `interactive control exists: ${id}`);
-const desktopControls = ["meshStart","meshLogin","meshLogout","meshStatus","netLive","netGo","netPeer","netStatus","netStats","netDown","netUp","netQuality","netAdvice","netTitle","tailBox","tailBadge","tailHint","tailRefresh","tailAddress","tailCopy","tailPick","tailAllow","tailOff","appTabs","tabHost","tabRemote","hostView","hostHeading","hostStateText","hostDot","hostVersion","hostAddress","hostAddressWarning","hostQrCard","hostQrIp","hostQrBox","hostQrUrl","hostQrVersion","copyAddress","hostPin","copyPin","rotatePin","editPin","pinEditor","newPin","savePin","cancelPin","pinFeedback","hostDiscovery","hostMac","deviceName","deviceTag","hostSleep","hostAuto","hostDisconnect","hostClients","hostQuit","hostToast","goRemote","controllerView"];
+const desktopControls = ["meshStart","meshAuto","meshLogin","meshLogout","meshStatus","netLive","netGo","netPeer","netStatus","netStats","netDown","netUp","netQuality","netAdvice","netTitle","tailBox","tailBadge","tailHint","tailRefresh","tailAddress","tailCopy","tailPick","tailAllow","tailOff","appTabs","tabHost","tabRemote","hostView","hostHeading","hostStateText","hostDot","hostVersion","hostAddress","hostAddressWarning","hostQrCard","hostQrIp","hostQrBox","hostQrUrl","hostQrVersion","copyAddress","hostPin","copyPin","rotatePin","editPin","pinEditor","newPin","savePin","cancelPin","pinFeedback","hostDiscovery","hostMac","deviceName","deviceTag","hostSleep","hostAuto","hostDisconnect","hostClients","hostQuit","hostToast","goRemote","controllerView"];
 for (const id of desktopControls) assert.ok(ids.includes(id), `embedded desktop control exists: ${id}`);
 for (const marker of ["prefers-reduced-motion",".glass","localStorage","frameTimeout","updateScreens","Blob"]) {
   assert.ok(html.includes(marker), `resilience and UI marker: ${marker}`);
@@ -288,7 +288,11 @@ console.log(`PASS · ${ids.length} unique UI controls · touchpad hover/click/dr
   state.mesh={enabled:true,login:true,state:'NeedsLogin'};await windowStub.__lanloomDesktop.refresh();
   assert.equal(elements.get('meshLogin').hidden,false);
   elements.get('meshLogin').click();await flush();assert.equal(actions.at(-1).action,'mesh_login');
-  state.mesh={enabled:true,login:false,state:'Running'};await windowStub.__lanloomDesktop.refresh();
+  elements.get('meshAuto').click();await flush();assert.deepEqual(actions.at(-1),{action:'mesh_auto',value:true});
+  state.mesh={enabled:true,login:false,state:'Running',auto:true,remembered:true};await windowStub.__lanloomDesktop.refresh();
+  assert.equal(elements.get('meshAuto').getAttribute('aria-pressed'),'true');
+  assert.equal(elements.get('tailOff').hidden,false);
+  assert.equal(elements.get('tailAllow').textContent,'允许并记住');
   assert.equal(elements.get('meshLogout').hidden,false);assert.equal(elements.get('meshLogin').hidden,true);
   elements.get('meshLogout').click();await flush();assert.equal(actions.at(-1).action,'mesh_logout');
   state.mesh={enabled:false};await windowStub.__lanloomDesktop.refresh();

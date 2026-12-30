@@ -16,4 +16,7 @@ if not exist "%~dp0%LANLOOM_DELIVERY%\Lanloom Flow Android.apk" (
 if errorlevel 1 exit /b %errorlevel%
 if not exist "%~dp0%LANLOOM_DELIVERY%" mkdir "%~dp0%LANLOOM_DELIVERY%"
 copy /Y "%~dp0dist\Lanloom Flow.exe" "%~dp0%LANLOOM_DELIVERY%\Lanloom Flow.exe" >nul || exit /b 1
-certutil -hashfile "%~dp0%LANLOOM_DELIVERY%\Lanloom Flow.exe" SHA256
+certutil -hashfile "%~dp0%LANLOOM_DELIVERY%\Lanloom Flow.exe" SHA256 || exit /b 1
+if defined CI exit /b 0
+"%PY%" create_shortcut.py --delivery "%LANLOOM_DELIVERY%"
+exit /b %errorlevel%

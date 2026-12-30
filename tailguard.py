@@ -31,7 +31,8 @@ def read_status():
 def snapshot(data):
     me = data.get('Self') or {}
     local = next((v for v in me.get('TailscaleIPs') or [] if tail_ip(v)), '')
-    if data.get('BackendState') != 'Running' or not local or not me.get('ID') or not me.get('UserID'):
+    if (data.get('BackendState') != 'Running' or not local or not me.get('ID')
+            or not me.get('UserID') or me.get('Expired') or me.get('Tags')):
         raise ValueError('Offline')
     peers = {}
     for peer in (data.get('Peer') or {}).values():
@@ -48,7 +49,8 @@ def snapshot(data):
             elif peer.get('PeerRelay') or peer.get('Relay'):
                 route = 'relay'
         peers[ip] = (peer['ID'], str(peer.get('HostName') or ip)[:54], route)
-    return (me['ID'], local), peers
+    # Include the account in the live grant, even if both IPs stay the same.
+    return (me['ID'], local, str(me['UserID'])), peers
 
 
 class TailGuard:
@@ -101,13 +103,15 @@ class TailGuard:
             if self.grant and self.identity(self.grant[1]) != self.grant:
                 await self.revoke()
 
-    async def configure(self, ip):
+    async def configure(self, ip, *, expected=None):
         if ip == '':
             await self.revoke()
             return
         if not tail_ip(ip) or ip not in self.peers:
             raise ValueError('请先刷新并选择自己的设备 / Refresh and select your own device')
         original = self.identity(ip)
+        if expected is not None and (self.mesh is None or not original or original != expected):
+            raise ValueError('Trusted node changed')
         epoch = self.epoch
         await self.refresh()
         if original != self.identity(ip) or epoch != self.epoch:

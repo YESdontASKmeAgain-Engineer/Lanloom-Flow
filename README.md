@@ -2,18 +2,26 @@
 
 用 Android 手机或平板远程查看和操作自己的 Windows 电脑。支持触屏、实体键盘、悬浮触摸板、多显示器切换和原生分辨率画面；既可以同一私有局域网直连，也可以使用内置组网从外部网络访问。
 
-**Windows 主机 0.5.2 · Android 1.0.41 (42) · [MIT](LICENSE)**
+**Windows 主机 0.5.3 · Android 1.0.41 (42) · [MIT](LICENSE)**
 
 [自动构建记录](https://github.com/YESdontASKmeAgain-Engineer/Lanloom-Flow/actions/workflows/build.yml) · [Releases](https://github.com/YESdontASKmeAgain-Engineer/Lanloom-Flow/releases)
 
-> 请只在有权操作的设备上使用。EXE 请求管理员权限以启用全局键盘/鼠标输入；配对码只保存在主机端，不代表系统控制台没有风险。使用后请退出主机。
+> 请只在有权操作的设备上使用，并妥善保管配对码。Windows 主机默认以普通用户权限运行，可能无法操作以管理员身份启动的程序。不需要远控时可关闭主机并停用自动启动。
 
 ## 两种连接方式
 
 - **局域网直连（默认）**：控制端连接主机局域网地址和六位配对码。画面、输入和文件通过 HTTP / WebSocket 传输，**不是 TLS 加密连接**，请仅在可信私有网络使用，不要向公网映射端口。
 - **内置组网**：主机 EXE 和 Android APK 分别内嵌 `lanloom-node.exe` 和 `liblanloom.so`（基于 `tailscale.com/tsnet`），不需要另装 System 版 Tailscale 客户端。主机和移动端首次分别点击登录，在浏览器中授权**同一个账号**，再在主机页面选择 `lanloom-mobile` 完成授权；连接受六位配对码和移动端设备授权保护。节点使用 WireGuard 加密通信；账号登录和 NAT 打洞依赖 Tailscale 的公共控制面与 DERP 中继，**不是自建服务器、也不是纯离线方案**。两端的节点状态互相独立，不继承已安装的 Tailscale 客户端登录凭据。Android 端运行在独立 `:mesh` 进程中，不创建系统 VPN。仍建议只授权自己的设备，并在不用时退出内置组网。
 
-内置组网开启后，主机只把获准的移动端请求经本机回环桥接转发到原来的主机服务，不额外开放公网监听端口。主机退出时授权自动结束。
+内置组网开启后，主机只把获准的移动端请求经本机回环桥接转发到原来的主机服务，不额外开放公网监听端口。主机退出时连接结束，外置客户端授权仅本次运行有效。
+
+### 重启后从手机或平板连接
+
+1. 在 Windows 主机中打开「Windows 登录后自动启动」。这不是登录前运行的系统服务。若更换 EXE 所在目录，请在新版中重新启用此项。
+2. 展开「5G 远程 · Tailscale」，打开「随主机恢复内置组网」，选中自己的手机或平板并点击「允许并记住」。旧版的临时授权需要重新确认一次。
+3. 下次登录后主机最小化启动，网络就绪后会重新核对账号、主机和移动端节点身份。只记住一台设备，不按名称或 IP 自动放行，仍需六位配对码。登录过期时需重新登录。
+
+「撤销并忘记设备」清除记忆并断开跨网授权；关闭内置组网或退出账号也会停用自动恢复。
 
 ## 功能
 
@@ -100,11 +108,13 @@ try {
 
 `deliver/` 内应有 `Lanloom Flow.exe`、`Lanloom Flow Android.apk`、`lanloom-android.json` 和 `lanloom-ui.json`。EXE 内嵌构建时的 APK、更新清单/信任锚、UI、mesh 节点和 WebView2 资源，**不内嵌 FFmpeg**。开发时也可用 `& $py launch_host.py` 运行。
 
+本机运行 `.build-host.cmd` 成功后，会为 `deliver/` 或与当前版本对应的交付目录同步桌面快捷方式的目标、图标和起始目录。首次修改前，原链接会备份到 `.build/shortcut-backups/`；与本项目无关或带自定义参数的快捷方式不会被覆盖。CI 和其他测试目录不会触发该步骤。手动运行 `create-desktop-shortcut.cmd` 使用默认 `deliver/` 目录。
+
 ## 检查与贡献
 
 ```powershell
 node tests/test_ui.js
-& $py -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py tests/test_update_feed.py tests/test_mesh.py tests/test_tailguard.py tests/test_udpvideo.py tests/test_wanvideo.py tests/test_linktest.py
+& $py -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py tests/test_update_feed.py tests/test_mesh.py tests/test_tailguard.py tests/test_udpvideo.py tests/test_wanvideo.py tests/test_linktest.py tests/test_recovery.py tests/test_shortcut.py
 # 打包后
 & $py -m pytest -q tests/test_artifact.py
 ```

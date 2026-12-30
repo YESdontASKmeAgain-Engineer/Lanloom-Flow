@@ -197,6 +197,7 @@ body.desktop-app .host-steps{order:3}
 <p id="netQuality"></p><p class="hint" id="netAdvice"></p></div></section>
 <details class="tail-box" id="tailBox"><summary><strong data-d="tailTitle">5G 远程 · Tailscale</strong><span id="tailBadge"></span></summary>
 <div class="tail-row"><button id="meshStart" class="mini-btn" type="button">启用内置组网</button><button id="meshLogin" class="mini-btn" type="button" hidden>登录</button><button id="meshLogout" class="mini-btn" type="button" hidden>退出账号</button></div>
+<button class="pref-row" id="meshAuto" type="button" aria-pressed="false"><span class="pref-copy"><strong data-d="meshAutoTitle"></strong><small data-d="meshAutoHint"></small></span><span class="switch" aria-hidden="true"><span></span></span></button>
 <p id="meshStatus" class="hint" role="status"></p>
 <p class="hint" id="tailHint" aria-live="polite"></p>
 <div class="tail-row"><button id="tailRefresh" type="button" class="mini-btn" data-d="tailRefresh">刷新设备</button><strong id="tailAddress"></strong><button type="button" class="mini-btn" id="tailCopy" data-d="tailCopy">复制地址</button></div>
@@ -241,6 +242,8 @@ const lang=()=>{const select=$('language');return select&&select.value==='en'?'e
 const tr=key=>{const table=copyByLang[lang()]||copyByLang.zh;return table[key]!==undefined?table[key]:(copyByLang.zh[key]||key)};
 Object.assign(copyByLang.zh,{tailTitle:'5G 远程 · Tailscale',tailOff:'关闭跨网',tailRefresh:'刷新设备',tailCopy:'复制地址',tailAllow:'允许此设备',tailChoose:'选择手机或平板',tailDisabled:'未开启',tailEnabled:'已授权',tailStart:'两端登录同一个 Tailscale 账号，连接后刷新。授权仅本次主机运行有效。',tailMissing:'没有找到 Tailscale。请安装 Windows 官方客户端并登录，再刷新。',tailOffline:'请先在电脑上登录并连接 Tailscale，然后刷新。',tailEmpty:'未发现同账号的设备。请在手机或平板连接 Tailscale 后刷新。',tailReady:'选择要授权的设备。移动端手动输入下方电脑地址和六位码。',tailOpen:'允许 {device} 使用六位码连接。主机退出后自动关闭。',tailDirect:'直连',tailRelay:'中继',tailUnknown:'等待链路',tailWait:'正在读取…'});
 Object.assign(copyByLang.en,{tailTitle:'5G access · Tailscale',tailOff:'Disable',tailRefresh:'Refresh',tailCopy:'Copy address',tailAllow:'Allow device',tailChoose:'Select phone or tablet',tailDisabled:'Off',tailEnabled:'Allowed',tailStart:'Sign in to Tailscale on both devices and refresh. Access expires when the host exits.',tailMissing:'Install Tailscale for Windows, sign in, then refresh.',tailOffline:'Connect Tailscale on the PC, then refresh.',tailEmpty:'No other devices on this account. Connect Tailscale on your phone or tablet and refresh.',tailReady:'Select a device, then use the PC address below and the six-digit code.',tailOpen:'{device} can pair until the host exits.',tailDirect:'Direct',tailRelay:'Relayed',tailUnknown:'Waiting',tailWait:'Reading…'});
+Object.assign(copyByLang.zh,{autostartHint:'登录当前 Windows 账号后最小化启动。',meshAutoTitle:'随主机恢复内置组网',meshAutoHint:'自动联网，只记住你明确允许的一台设备。连接仍需配对码。',tailStart:'内置组网可自动恢复。使用外置客户端时，授权仅本次有效。'});
+Object.assign(copyByLang.en,{autostartHint:'Start minimized when you sign in to Windows.',meshAutoTitle:'Restore built-in network on launch',meshAutoHint:'Remember one approved device. Pairing code still required.',tailStart:'Built-in access can be restored. External access lasts for this session only.'});
 const body=document.body;
 let hostState=null,lastHostPin=null,busy=false,readySent=false,tailChoices='';
 Object.assign(copyByLang.zh,{netTitle:'网络测速',netGo:'开始测速',netCancel:'取消测速',netDown:'电脑 → 移动端',netUp:'移动端 → 电脑',netHint:'测试时暂停画面，含四路 TCP 和 UDP 对照，约 15 秒，最多 80 MiB。',netWait:'请先连接已更新的手机或平板（1.0.35+）。',netConfirm:'本次测速会暂停远程画面，结束自动恢复。测试数据最多 80 MiB，是否开始？',netSelect:'请选择已配对的设备',netUDP:'UDP 无有效回包，不能判定丢包率。',netLatency:'往返',netJitter:'抖动',netLoss:'往返丢包',netLan:'局域网',netBusy:'等待移动端确认…',netProbe:'1 / 3   测量延迟和丢包…',netReceive:'2 / 3   电脑 → 移动端 · 视频方向',netSend:'3 / 3   移动端 → 电脑',netTimeout:'测速超时，请重试。',netCancelled:'已取消测速',netDisconnected:'设备已断开',netPartial:'部分数据不可用',netDone:'上次测速',netWeak:'视频方向余量较小，先用 1080P / 60 FPS 对照。',netGood:'可尝试 2K / 60 FPS，实测帧率取决于网络波动。',netPoor:'链路波动较大，建议换网络后复测。',netNA:'未测得',netChanged:'测试期间路径有变化，请复测。'});
@@ -283,17 +286,26 @@ function renderMeter(){
 }
 $('netPeer').addEventListener('change',()=>renderMeter());
 $('netGo').addEventListener('click',()=>{if(!hostState||busy)return;const m=hostState.meter;if(!m)return;if(m.active)hostAction('net_cancel',{value:m.serial});else if($('netPeer').value&&confirm(tr('netConfirm')))hostAction('net_start',{value:$('netPeer').value})});
-$('meshStart').addEventListener('click',()=>{if(!hostState)return;const on=hostState.mesh?.enabled;if(!on||confirm(lang()==='en'?'Disconnect embedded sessions?':'关闭内置组网将断开跨网连接，继续吗？'))hostAction(on?'mesh_stop':'mesh_start')});
+$('meshStart').addEventListener('click',()=>{if(!hostState)return;const on=hostState.mesh?.enabled;if(!on||confirm(lang()==='en'?'Stop networking, forget the device and turn off automatic restore?':'关闭内置组网会断开跨网连接、忘记设备并停用自动恢复。继续吗？'))hostAction(on?'mesh_stop':'mesh_start')});
+$('meshAuto').addEventListener('click',()=>{if(!hostState||busy)return;hostAction('mesh_auto',{value:!hostState.mesh?.auto},'saved')});
 $('meshLogin').addEventListener('click',()=>hostAction('mesh_login'));
 $('meshLogout').addEventListener('click',()=>{if(confirm(lang()==='en'?'Sign this Lanloom node out?':'退出此内置节点的账号并断开连接？'))hostAction('mesh_logout')});
 function renderTail(){
  const mesh=hostState.mesh||{},en=lang()==='en',on=!!mesh.enabled;
- $('meshStart').disabled=busy||(!on&&!!hostState.tail?.peer);
+ $('meshStart').disabled=busy||(!on&&(mesh.auto||!!hostState.tail?.peer));
  $('meshStart').textContent=on?(en?'Stop embedded':'关闭内置组网'):(en?'Use built-in network':'启用内置组网');
  $('meshLogin').textContent=en?'Sign in via browser':'浏览器登录';$('meshLogin').hidden=!mesh.login;
  $('meshLogout').textContent=en?'Sign out':'退出账号';$('meshLogout').hidden=!on||mesh.state!=='Running';
  $('meshStatus').textContent=!on?(en?'Built-in mode needs no other app. Sign in once on each device.':'内置模式无需另装客户端。两端首次分别登录同一账号。'):mesh.login?(en?'Sign in to Tailscale in your browser.':'点击浏览器登录，在官方页面授权。'):mesh.state==='Running'?(en?'Built-in node online. Allow your Lanloom mobile device below.':'内置节点在线。请在下方选择 lanloom-mobile 并授权。'):(en?'Built-in network: ':'内置网络：')+(mesh.state||'Starting');
- $('tailHint').hidden=on&&mesh.state!=='Running';
+ if(!readySent&&mesh.auto&&!mesh.remembered)$('tailBox').open=true;
+ $('meshAuto').setAttribute('aria-pressed',String(!!mesh.auto));
+ $('meshAuto').disabled=busy||(!on&&!mesh.auto&&!!hostState.tail?.peer);
+ $('meshStatus').style.marginTop='10px';
+ if(on&&mesh.state==='Running')$('meshStatus').textContent=en?'Built-in network online.':'内置组网已上线。';
+ if(mesh.auto&&!on)$('meshStatus').textContent=en?'Starting built-in network…':'正在恢复内置组网…';
+ if(mesh.problem==='retry')$('meshStatus').textContent=en?'Network unavailable. Retrying automatically…':'暂时无法连接，正在自动重试…';
+ if(mesh.problem==='settings')$('meshStatus').textContent=en?'Cannot read automatic restore settings.':'无法读取自动恢复设置，请重新设置。';
+ $('tailHint').hidden=(on&&mesh.state!=='Running')||(!on&&mesh.auto);
  const t=hostState.tail||{state:'off'}, peers=t.choices||[], chosen=peers.find(p=>p.ip===t.peer), select=$('tailPick');
  const stamp=JSON.stringify([peers,lang(),t.peer]);
  if(stamp!==tailChoices){tailChoices=stamp;const keep=select.value;select.textContent='';
@@ -302,10 +314,16 @@ function renderTail(){
  $('tailBadge').textContent=chosen?tr('tailEnabled')+' · '+tr(t.route==='direct'?'tailDirect':t.route==='relay'?'tailRelay':'tailUnknown'):tr('tailDisabled');
  $('tailHint').textContent=chosen?tr('tailOpen').replace('{device}',chosen.name+' ('+chosen.ip+')'):tr(({off:'tailStart',missing:'tailMissing',offline:'tailOffline'})[t.state]||(peers.length?'tailReady':'tailEmpty'));
  $('tailAddress').textContent=t.address||'';$('tailCopy').hidden=!t.address;select.hidden=!peers.length||!!chosen;$('tailAllow').hidden=select.hidden;$('tailOff').hidden=!chosen;
- $('tailAllow').disabled=busy||!select.value;$('tailRefresh').textContent=tr(busy?'tailWait':'tailRefresh');
+ const restoring=!!mesh.auto&&(!on||mesh.state!=='Running');
+ if(!chosen&&(on||mesh.auto))$('tailBadge').textContent=mesh.login?(en?'Sign in':'需登录'):restoring?(en?'Connecting':'恢复中'):mesh.remembered?(en?'Waiting':'等待设备'):(en?'Select device':'待授权');
+ if(on&&mesh.auto&&mesh.state==='Running')$('tailHint').textContent=chosen?(en?'Remembered: ':'已记住：')+chosen.name+' · '+chosen.ip+(en?'. Pairing code required.':'。连接仍需配对码。'):mesh.remembered?(en?'Waiting for your approved device.':'等待原设备上线，不会自动允许其他设备。'):(en?'Select your device once. It will be restored on the next launch.':'首次选择自己的手机或平板，允许后下次自动恢复。');
+ $('tailOff').hidden=!chosen&&!mesh.remembered;
+ $('tailOff').textContent=mesh.remembered?(en?'Revoke and forget':'撤销并忘记设备'):tr('tailOff');
+ $('tailAllow').textContent=on&&mesh.auto?(en?'Allow and remember':'允许并记住'):tr('tailAllow');
+ $('tailAllow').disabled=busy||!select.value||restoring;$('tailRefresh').disabled=busy||restoring;$('tailRefresh').textContent=tr(busy?'tailWait':'tailRefresh');
 }
 const hostHeaders=()=>({'X-Lanloom-Host-Token':token});
-const actionIds=['meshStart','meshLogin','meshLogout','netGo','tailRefresh','tailOff','tailAllow','hostSleep','hostAuto','rotatePin','hostDisconnect','hostQuit','editPin','savePin','hostDiscovery','hostMac'];
+const actionIds=['meshStart','meshAuto','meshLogin','meshLogout','netGo','tailRefresh','tailOff','tailAllow','hostSleep','hostAuto','rotatePin','hostDisconnect','hostQuit','editPin','savePin','hostDiscovery','hostMac'];
 function toast(text,kind=''){const el=$('hostToast');el.textContent=text;el.className='host-toast'+(kind?' '+kind:'')}
 function renderCopy(){document.querySelectorAll('[data-d]').forEach(el=>{el.textContent=tr(el.dataset.d)});renderHost()}
 function setBusy(on){busy=on;actionIds.forEach(id=>{const el=$(id);if(on)el.disabled=true});if(!on)renderHost()}

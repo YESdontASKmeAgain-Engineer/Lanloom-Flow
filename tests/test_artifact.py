@@ -23,6 +23,15 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(raw[:2], b'MZ')
         self.assertEqual(raw[256:260], b'PE\0\0')
 
+    def test_login_does_not_require_admin(self):
+        import pefile
+        with pefile.PE(str(self.exe), fast_load=True) as pe:
+            resource = pe.OPTIONAL_HEADER.DATA_DIRECTORY[2]
+            data = pe.get_data(resource.VirtualAddress, resource.Size)
+            self.assertIn(b'asInvoker', data)
+            self.assertNotIn(b'requireAdministrator', data)
+        self.assertIn('meshhost', self.python_archive.toc)
+
     def test_real_embedded_html_is_present_and_identical(self):
         entry = self.entries.get('web\\index.html')
         self.assertIsNotNone(entry, 'one-file bundle contains web/index.html')

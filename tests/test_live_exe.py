@@ -95,7 +95,10 @@ class PackagedDesktopSmoke(unittest.TestCase):
                    LANLOOM_WEBVIEW_ARGS=f'{browser_args} --remote-debugging-port={debug_port}')
         stdout = (run_dir / 'stdout.txt').open('wb')
         stderr = (run_dir / 'stderr.txt').open('wb')
-        proc = subprocess.Popen([str(EXE)], cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
+        launch = [str(EXE)]
+        if os.environ.get('LANLOOM_SMOKE_LOGIN') == '1':
+            launch.append('--login')
+        proc = subprocess.Popen(launch, cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
                                 stdout=stdout, stderr=stderr, shell=False)
         try:
             deadline = time.monotonic() + 45
@@ -118,7 +121,7 @@ class PackagedDesktopSmoke(unittest.TestCase):
                 failure.read_text(encoding='utf-8', errors='replace') if failure.exists() else 'no failure marker'))
             self.assertTrue(desktop_url.startswith(f'http://127.0.0.1:{port}/desktop/'), desktop_url)
             self.assertEqual(health.get('name'), 'Lanloom Flow')
-            self.assertEqual(health.get('version'), '0.5.2')
+            self.assertEqual(health.get('version'), '0.5.3')
             self.assertTrue(health.get('desktop_page_ready'),
                             'Embedded UI did not report ready; logs: '
                             + (log.read_text(encoding='utf-8', errors='replace')[-1800:] if log.exists() else '(none)'))

@@ -24,7 +24,7 @@ from PIL import ImageGrab, Image
 from pynput import keyboard, mouse
 
 APP_NAME = 'Lanloom Flow'
-VERSION = '0.5.2'
+VERSION = '0.5.3'
 from update_feed import Feed, APK as UPDATE_APK
 from wanvideo import Window as VideoWindow, Picture, is_idr
 TASKBAR_APP_ID = 'Lanloom.Flow.Desktop'
@@ -683,6 +683,22 @@ def autostart_command(executable: str | None = None, script: str | None = None,
     return f'"{exe}" "{target}"'
 
 
+def startup_disabled() -> bool:
+    if os.name != 'nt':
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run') as key:
+            value, _ = winreg.QueryValueEx(key, APP_NAME)
+        return isinstance(value, bytes) and value[:1] in (b'\x03', b'\x07')
+    except FileNotFoundError:
+        return False
+
+
+def login_command() -> str:
+    return autostart_command() + ' --login'
+
+
 def autostart_is_enabled() -> bool:
     if os.name != 'nt':
         return False
@@ -690,8 +706,10 @@ def autostart_is_enabled() -> bool:
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY)
         try:
-            winreg.QueryValueEx(key, APP_NAME)
-            return True
+            command, kind = winreg.QueryValueEx(key, APP_NAME)
+            if kind != winreg.REG_SZ or os.path.normcase(command) not in (os.path.normcase(login_command()), os.path.normcase(autostart_command())):
+                return False
+            return not startup_disabled()
         finally:
             winreg.CloseKey(key)
     except FileNotFoundError:
@@ -708,7 +726,9 @@ def set_autostart_enabled(enabled: bool, command: str | None = None) -> None:
     key = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE)
     try:
         if enabled:
-            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command or autostart_command())
+            if startup_disabled():
+                raise OSError('请在任务管理器 → 启动应用中启用 Lanloom Flow / Enable Lanloom Flow in Startup apps')
+            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command or login_command())
         else:
             try:
                 winreg.DeleteValue(key, APP_NAME)
@@ -997,8 +1017,9 @@ class HostServer:
         self.on_quit = None
         from tailguard import TailGuard, tail_ip
         self.tail = TailGuard()
-        from meshhost import Mesh
+        from meshhost import Mesh, MeshRecovery
         self.mesh=Mesh()
+        self.recovery=MeshRecovery(self.mesh,self.tail)
 
         @web.middleware
         async def private_links(request, handler):
@@ -1013,7 +1034,7 @@ class HostServer:
             return await handler(request)
 
         self.app = web.Application(client_max_size=2 * 1024 * 1024 * 1024, middlewares=[private_links])
-        self.app.on_cleanup.append(self.tail.cleanup)
+        self.app.on_cleanup.append(self.recovery.cleanup)
         self.app.router.add_get('/', self.page)
         self.app.router.add_get('/desktop/{token}', self.desktop_page)
         self.app.router.add_get('/desktop/{token}/', self.desktop_page)
@@ -1154,7 +1175,7 @@ class HostServer:
             'name': APP_NAME, 'version': VERSION, 'port': self.port,
             'address': addresses[0] if addresses else '', 'addresses': addresses,
             'address_conflicts': lan['conflicts'], 'tail': self.tail.view(self.port),
-            'meter': self.linktest.view(), 'mesh':self.mesh.view(),
+            'meter': self.linktest.view(), 'mesh':self.recovery.view(),
             'install_url': install_url,
             'install_qr': qr_svg(install_url),
             'apk_available': apk is not None,
@@ -1187,18 +1208,13 @@ class HostServer:
         elif action == 'net_cancel':
             if data.get('value') == self.linktest.serial:
                 self.linktest.finish('cancelled')
-        elif action=='mesh_start':
-            self.tail.host_port=self.port
-            await self.mesh.enable(self.tail)
         elif action=='mesh_login':
             self.mesh.authorize()
-        elif action in ('mesh_stop','mesh_logout'):
-            if self.tail.mesh is not self.mesh:raise ValueError('Not enabled')
-            await self.mesh.stop(self.tail,action=='mesh_logout')
-        elif action == 'tail_refresh':
-            await self.tail.refresh()
-        elif action == 'tail_allow':
-            await self.tail.configure(data.get('value'))
+        elif action in ('mesh_auto','mesh_start','mesh_stop','mesh_logout','tail_refresh','tail_allow'):
+            if os.environ.get('LANLOOM_LOCAL_ONLY') == '1':
+                raise ValueError('Local tests only')
+            self.tail.host_port = self.port
+            await self.recovery.action(action, data.get('value'))
         elif action == 'set_sleep_guard':
             if not isinstance(data.get('value'), bool):
                 raise ValueError('Invalid sleep-guard value.')
@@ -2238,6 +2254,10 @@ class HostServer:
                 marker.write_text(self.desktop_url(), encoding='utf-8')
             if bind_host != '127.0.0.1':
                 self._advertiser = loop.create_task(self._announce_lan())
+                self.tail.host_port = self.port
+                self.recovery.load()
+                if self.recovery.auto:
+                    loop.call_soon(self.recovery.watch)
             self.ready.set()
             loop.run_forever()
         except Exception as exc:
@@ -2345,6 +2365,7 @@ class EmbeddedWebView:
         self._mount_count = 0
         self._thread = None
         self._form = None
+        self.start_minimized = False
         self._webview = None
         self._dll_dir = None
         assets = resource_path('webview2')
@@ -2400,6 +2421,8 @@ class EmbeddedWebView:
             form.FormClosing += self._on_form_closing
             form.FormClosed += self._on_form_closed
             self._mount_webview(form, self.extra_args)
+            if '--login' in sys.argv[1:] and self.start_minimized:
+                form.WindowState = WF.FormWindowState.Minimized
             form.Show()
             if not self._force_close:
                 WF.Application.Run()
@@ -2763,6 +2786,9 @@ class HostApplication:
             debug=os.environ.get('LANLOOM_WEBVIEW_DEBUG') == '1',
             extra_args=os.environ.get('LANLOOM_WEBVIEW_ARGS', ''),
         )
+        # Keep first-time approval visible. Subsequent sign-ins need no interaction.
+        recovery = self.server.recovery
+        self.webview.start_minimized = not recovery.auto or bool(recovery.device)
         self.webview.confirm_close = self._confirm_close
         try:
             self.webview.start()

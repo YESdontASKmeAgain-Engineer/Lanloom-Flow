@@ -76,7 +76,7 @@ jobs:
         run: |
           node tests/test_ui.js
           if ($LASTEXITCODE) { throw 'Desktop UI test failed' }
-          python -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py tests/test_update_feed.py tests/test_mesh.py tests/test_tailguard.py tests/test_udpvideo.py tests/test_wanvideo.py tests/test_linktest.py
+          python -m pytest -q tests/test_build_entry.py tests/test_release.py tests/test_android_artifact.py tests/test_avc_stream.py tests/test_host.py tests/test_nearby.py tests/test_ui_sync.py tests/test_update_feed.py tests/test_mesh.py tests/test_tailguard.py tests/test_udpvideo.py tests/test_wanvideo.py tests/test_linktest.py tests/test_recovery.py tests/test_shortcut.py
       - name: Package Windows host and verify embedded assets
         run: |
           python -m PyInstaller --noconfirm --clean --distpath deliver 'Lanloom Flow.spec'
