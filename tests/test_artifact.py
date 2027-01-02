@@ -23,13 +23,21 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(raw[:2], b'MZ')
         self.assertEqual(raw[256:260], b'PE\0\0')
 
-    def test_login_does_not_require_admin(self):
+    def test_exe_requests_administrator_via_windows_manifest(self):
         import pefile
+        import xml.etree.ElementTree as ET
         with pefile.PE(str(self.exe), fast_load=True) as pe:
-            resource = pe.OPTIONAL_HEADER.DATA_DIRECTORY[2]
-            data = pe.get_data(resource.VirtualAddress, resource.Size)
-            self.assertIn(b'asInvoker', data)
-            self.assertNotIn(b'requireAdministrator', data)
+            pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_RESOURCE']])
+            manifests = [lang.data.struct for kind in pe.DIRECTORY_ENTRY_RESOURCE.entries if kind.id == 24
+                         for resource in kind.directory.entries if resource.id == 1
+                         for lang in resource.directory.entries]
+            self.assertTrue(manifests)
+            for item in manifests:
+                xml = ET.fromstring(pe.get_data(item.OffsetToData, item.Size).rstrip(b'\x00'))
+                requested = xml.findall('.//{*}requestedExecutionLevel')
+                self.assertEqual(len(requested), 1)
+                self.assertEqual(requested[0].get('level'), 'requireAdministrator')
+                self.assertEqual(requested[0].get('uiAccess'), 'false')
         self.assertIn('meshhost', self.python_archive.toc)
 
     def test_real_embedded_html_is_present_and_identical(self):

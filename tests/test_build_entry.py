@@ -27,7 +27,8 @@ class BuildEntryTests(unittest.TestCase):
         self.assertIn('pythonnet>=3.0.5', source)
         self.assertIn('%LANLOOM_DELIVERY%\\Lanloom Flow.exe', source)
         self.assertIn('LANLOOM_DELIVERY=deliver', source)
-        self.assertIn('uac_admin=False', spec)
+        self.assertIn('uac_admin=True', spec)
+        self.assertIn('uac_uiaccess=False', spec)
         self.assertIn('SHA256', source)
         self.assertIn('exit /b 2', source)
 

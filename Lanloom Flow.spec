@@ -68,6 +68,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    # Windows sign-in launches must not require an interactive elevation prompt.
-    uac_admin=False,
+    # Request elevation through the normal Windows consent dialog, including direct EXE launches.
+    uac_admin=True,
+    uac_uiaccess=False,
 )

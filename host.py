@@ -24,7 +24,7 @@ from PIL import ImageGrab, Image
 from pynput import keyboard, mouse
 
 APP_NAME = 'Lanloom Flow'
-VERSION = '0.5.3'
+VERSION = '0.5.4'
 from update_feed import Feed, APK as UPDATE_APK
 from wanvideo import Window as VideoWindow, Picture, is_idr
 TASKBAR_APP_ID = 'Lanloom.Flow.Desktop'
